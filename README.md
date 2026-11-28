@@ -10,7 +10,7 @@ npm install
 npx expo start --clear
 ```
 
-Open the project with Expo Go or a development build. Native video background playback and Picture-in-Picture require a development build because the `expo-video` config plugin is enabled.<img width="1080" height="2400" alt="190940" src="https://github.com/user-attachments/assets/1de1ce4d-8dd0-4c93-9423-7b625d799fba" />
+Open the project with Expo Go or a development build. Native video background playback and Picture-in-Picture require a development build because the `expo-video` config plugin is enabled.<img width="480" height="200" alt="190940" src="https://github.com/user-attachments/assets/1de1ce4d-8dd0-4c93-9423-7b625d799fba" />
 
 
 ## Implemented in this revision
