@@ -1,0 +1,153 @@
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useApp, useTheme } from '../../context/AppContext';
+import type { MediaItem } from '../../types';
+import { radii, spacing } from '../../theme';
+import { formatDuration } from '../../utils';
+import { ProgressBar } from './ProgressBar';
+
+interface MediaCardProps {
+  item: MediaItem;
+  width?: number;
+  showProgress?: boolean;
+  selected?: boolean;
+  selectionMode?: boolean;
+  onLongPress?: () => void;
+}
+
+export function MediaCard({ item, width = 156, showProgress = true, selected, selectionMode, onLongPress }: MediaCardProps) {
+  const { colors, accent } = useTheme();
+  const { data, isWatchlisted } = useApp();
+  const router = useRouter();
+  const progress = data.progress[item.id];
+  const percent = progress && progress.durationSeconds > 0
+    ? (progress.positionSeconds / progress.durationSeconds) * 100
+    : 0;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${item.title}`}
+      onPress={() => router.push({ pathname: '/details', params: { id: item.id } })}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [{ width, opacity: pressed ? 0.82 : 1 }]}>
+      <View
+        style={[
+          styles.poster,
+          {
+            backgroundColor: colors.surfaceAlt,
+            borderColor: selected ? accent.color : colors.border,
+            borderWidth: selected ? 3 : 1,
+          },
+        ]}>
+        {item.posterUri ? (
+          <Image source={{ uri: item.posterUri }} style={styles.posterImage} resizeMode="cover" />
+        ) : (
+          <LinearGradient colors={['#25253A', '#10101A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.posterImage}>
+            <Ionicons name="film-outline" size={34} color="rgba(255,255,255,0.38)" />
+          </LinearGradient>
+        )}
+        <View style={styles.topRow}>
+          <View style={[styles.kindBadge, { backgroundColor: 'rgba(0,0,0,0.64)' }]}>
+            <Text style={styles.kindText}>{item.kind === 'series' ? 'SERIES' : item.kind === 'movie' ? 'FILM' : 'VIDEO'}</Text>
+          </View>
+          {isWatchlisted(item.id) ? (
+            <View style={[styles.iconBadge, { backgroundColor: accent.color }]}>
+              <Ionicons name="bookmark" size={12} color={isDarkColor(accent.color) ? '#08080F' : '#FFFFFF'} />
+            </View>
+          ) : null}
+        </View>
+        {selectionMode ? (
+          <View style={[styles.selectionCircle, { borderColor: selected ? accent.color : 'rgba(255,255,255,0.72)', backgroundColor: selected ? accent.color : 'rgba(0,0,0,0.42)' }]}>
+            {selected ? <Ionicons name="checkmark" size={16} color="#08080F" /> : null}
+          </View>
+        ) : null}
+        <View style={styles.bottomRow}>
+          {showProgress && percent > 0 ? (
+            <View style={{ flex: 1 }}>
+              <ProgressBar progress={percent} height={3} />
+            </View>
+          ) : (
+            <View style={[styles.durationBadge, { backgroundColor: 'rgba(0,0,0,0.66)' }]}>
+              <Text style={styles.durationText}>{formatDuration(item.durationSeconds)}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+      <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+        {item.title}
+      </Text>
+      <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+        {[item.year, item.genres?.[0]].filter(Boolean).join(' · ') || (item.source.type === 'local' ? 'Local file' : 'Stream')}
+      </Text>
+    </Pressable>
+  );
+}
+
+function isDarkColor(color: string) {
+  const hex = color.replace('#', '');
+  const value = hex.length === 6 ? hex : '7C5CFF';
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 < 160;
+}
+
+const styles = StyleSheet.create({
+  poster: {
+    height: 220,
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  posterImage: { width: '100%', height: '100%' },
+  topRow: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    right: spacing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  kindBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  kindText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  iconBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectionCircle: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomRow: {
+    position: 'absolute',
+    bottom: spacing.sm,
+    left: spacing.sm,
+    right: spacing.sm,
+  },
+  durationBadge: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.sm,
+  },
+  durationText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  title: { fontSize: 14, fontWeight: '800', marginTop: spacing.sm, lineHeight: 18 },
+  meta: { fontSize: 12, marginTop: 2, fontWeight: '500' },
+});

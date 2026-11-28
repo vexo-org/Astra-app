@@ -1,0 +1,883 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useColorScheme } from 'react-native';
+import { DownloadTask, File } from 'expo-file-system';
+import {
+  accents,
+  darkColors,
+  lightColors,
+  type ThemeColors,
+} from '../theme';
+import { createCoherentAccentRoles, mixHex, seedForAccent } from '../theme/seeds';
+import { getMaterialColors, isDynamicColorAvailable } from '@expo/ui/jetpack-compose';
+import {
+  clearAppData,
+  defaultSettings,
+  emptyAppData,
+  loadAppData,
+  saveAppData,
+} from '../services/storage';
+import { mergeSyncSnapshots, type SyncSnapshot } from '../services/sync';
+import {
+  createDownloadDestination,
+  createUrlMedia,
+  deleteLocalMediaFile,
+  importLocalVideo,
+  importLocalFolder,
+} from '../services/media';
+import { downloadFileToSaf } from '../lib/downloadLocation';
+import {
+  mainStorage,
+  cacheStorage,
+  providerKvStorage,
+  providerCookieStorage,
+} from '../lib/storage/storageService';
+import { extensionStorage } from '../lib/storage/extensionStorage';
+import { providersStorage } from '../lib/storage/ProvidersStorage';
+import type {
+  AppSettings,
+  Collection,
+  ContinueWatchingEntry,
+  DownloadRecord,
+  MediaItem,
+  PersistedAppData,
+  ProviderConfig,
+  WatchProgress,
+} from '../types';
+import { makeId } from '../utils';
+
+interface AppContextValue {
+  ready: boolean;
+  data: PersistedAppData;
+  theme: {
+    isDark: boolean;
+    colors: ThemeColors;
+    accent: (typeof accents)[keyof typeof accents];
+  };
+  importMedia: (fileName: string, sourceUri: string) => Promise<MediaItem>;
+  importFolder: (folderUri: string) => Promise<MediaItem[]>;
+  addUrlMedia: (input: Parameters<typeof createUrlMedia>[0]) => MediaItem;
+  removeMedia: (id: string) => void;
+  toggleWatchlist: (id: string) => void;
+  isWatchlisted: (id: string) => boolean;
+  updateProgress: (mediaId: string, positionSeconds: number, durationSeconds: number) => void;
+  clearProgress: (mediaId: string) => void;
+  upsertContinueWatching: (item: ContinueWatchingEntry) => void;
+  updateContinueWatchingProgress: (id: string, positionSeconds: number, durationSeconds: number) => void;
+  removeContinueWatching: (id: string) => void;
+  clearContinueWatching: (ids: string[]) => void;
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  resetSettings: () => void;
+  enqueueDownload: (input: {
+    title: string;
+    url: string;
+    mediaId?: string;
+    headers?: Record<string, string>;
+    fileType?: string;
+    downloadLocation?: {
+      type: 'saf';
+      uri: string;
+      label: string;
+    };
+  }) => string;
+  pauseDownload: (id: string) => Promise<void>;
+  resumeDownload: (id: string) => void;
+  cancelDownload: (id: string) => void;
+  retryDownload: (id: string) => void;
+  removeDownload: (id: string) => void;
+  addProvider: (input: Omit<ProviderConfig, 'id' | 'createdAt'>) => void;
+  removeProvider: (id: string) => void;
+  toggleProvider: (id: string) => void;
+  createCollection: (input: { name: string; icon?: string; color?: string }) => string;
+  updateCollection: (id: string, patch: Partial<Omit<Collection, 'id' | 'createdAt'>>) => void;
+  deleteCollection: (id: string) => void;
+  addToCollection: (mediaId: string, collectionId: string) => void;
+  removeFromCollection: (mediaId: string, collectionId: string) => void;
+  addSearchHistory: (query: string) => void;
+  removeSearchHistory: (query: string) => void;
+  clearSearchHistory: () => void;
+  exportBackup: () => string;
+  importBackup: (json: string) => Promise<void>;
+  syncWithSnapshot: (snapshot: SyncSnapshot) => void;
+  resetAll: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [data, setData] = useState<PersistedAppData>(emptyAppData);
+  const dataRef = useRef<PersistedAppData>(emptyAppData);
+  const tasksRef = useRef(new Map<string, DownloadTask>());
+  const pumpingRef = useRef(false);
+  const systemColorScheme = useColorScheme();
+
+  const commit = useCallback((updater: (previous: PersistedAppData) => PersistedAppData) => {
+    const next = updater(dataRef.current);
+    dataRef.current = next;
+    setData(next);
+    return next;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadAppData().then((loaded) => {
+      if (!active) return;
+      dataRef.current = loaded;
+      setData(loaded);
+      setReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      void saveAppData(data);
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [data, ready]);
+
+  const isDark =
+    data.settings.themeMode === 'dark' ||
+    (data.settings.themeMode === 'system' && systemColorScheme === 'dark');
+  const colors = isDark ? darkColors : lightColors;
+  const baseAccent = accents[data.settings.accent] ?? accents.white;
+  const accent = useMemo(() => {
+    // Custom source derives the accent from the curated seed so a selection
+    // recolors the whole app (Vega parity). Wallpaper uses the device
+    // Material You palette (Android 12+), falling back to the seed.
+    const seed = seedForAccent(data.settings.accent);
+    let color = data.settings.accentSource === 'wallpaper' ? baseAccent.color : seed.color;
+    if (data.settings.accentSource === 'wallpaper' && isDynamicColorAvailable) {
+      try {
+        color = getMaterialColors({ scheme: isDark ? 'dark' : 'light' }).primary;
+      } catch {
+        color = baseAccent.color;
+      }
+    }
+    return {
+      ...baseAccent,
+      color,
+      soft: mixHex(color, isDark ? '#000000' : '#FFFFFF', isDark ? 0.84 : 0.86),
+      gradient: [color, createCoherentAccentRoles(color).inversePrimary] as [string, string],
+    };
+  }, [baseAccent, data.settings.accent, data.settings.accentSource, isDark]);
+
+  const theme = useMemo(() => ({ isDark, colors, accent }), [isDark, colors, accent]);
+
+  const importMedia = useCallback(
+    async (fileName: string, sourceUri: string) => {
+      const item = await importLocalVideo(fileName, sourceUri);
+      commit((previous) => ({
+        ...previous,
+        media: [item, ...previous.media],
+      }));
+      return item;
+    },
+    [commit],
+  );
+
+  const addUrlMedia = useCallback(
+    (input: Parameters<typeof createUrlMedia>[0]) => {
+      const item = createUrlMedia(input);
+      commit((previous) => ({
+        ...previous,
+        media: [item, ...previous.media],
+      }));
+      return item;
+    },
+    [commit],
+  );
+
+  const importFolder = useCallback(
+    async (folderUri: string) => {
+      const items = await importLocalFolder(folderUri);
+      if (items.length > 0) {
+        commit((previous) => ({
+          ...previous,
+          media: [...items, ...previous.media],
+        }));
+      }
+      return items;
+    },
+    [commit],
+  );
+
+  const removeMedia = useCallback(
+    (id: string) => {
+      const item = dataRef.current.media.find((entry) => entry.id === id);
+      if (item) deleteLocalMediaFile(item);
+      commit((previous) => {
+        const progress = { ...previous.progress };
+        delete progress[id];
+        return {
+          ...previous,
+          media: previous.media.filter((entry) => entry.id !== id),
+          watchlist: previous.watchlist.filter((entry) => entry !== id),
+          progress,
+          downloads: previous.downloads.map((download) =>
+            download.mediaId === id ? { ...download, mediaId: undefined } : download,
+          ),
+        };
+      });
+    },
+    [commit],
+  );
+
+  const toggleWatchlist = useCallback(
+    (id: string) => {
+      commit((previous) => ({
+        ...previous,
+        watchlist: previous.watchlist.includes(id)
+          ? previous.watchlist.filter((entry) => entry !== id)
+          : [id, ...previous.watchlist],
+      }));
+    },
+    [commit],
+  );
+
+  const isWatchlisted = useCallback((id: string) => data.watchlist.includes(id), [data.watchlist]);
+
+  const updateProgress = useCallback(
+    (mediaId: string, positionSeconds: number, durationSeconds: number) => {
+      const safePosition = Math.max(0, Number.isFinite(positionSeconds) ? positionSeconds : 0);
+      const safeDuration = Math.max(0, Number.isFinite(durationSeconds) ? durationSeconds : 0);
+      if (safeDuration <= 0) return;
+      const progress: WatchProgress = {
+        mediaId,
+        positionSeconds: safePosition,
+        durationSeconds: safeDuration,
+        updatedAt: Date.now(),
+      };
+      commit((previous) => ({
+        ...previous,
+        progress: { ...previous.progress, [mediaId]: progress },
+        media: previous.media.map((item) =>
+          item.id === mediaId ? { ...item, updatedAt: Date.now(), durationSeconds: safeDuration } : item,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const clearProgress = useCallback(
+    (mediaId: string) => {
+      commit((previous) => {
+        const progress = { ...previous.progress };
+        delete progress[mediaId];
+        return { ...previous, progress };
+      });
+    },
+    [commit],
+  );
+
+  const upsertContinueWatching = useCallback(
+    (item: ContinueWatchingEntry) => {
+      commit((previous) => {
+        const existing = previous.continueWatching.find((entry) => entry.id === item.id);
+        // Re-upserting (e.g. switching streams) must not wipe saved progress.
+        const resolved =
+          existing && item.positionSeconds <= 0 && existing.positionSeconds > 0
+            ? {
+                ...item,
+                positionSeconds: existing.positionSeconds,
+                durationSeconds: existing.durationSeconds || item.durationSeconds,
+                updatedAt: existing.updatedAt,
+              }
+            : item;
+        const rest = previous.continueWatching
+          .filter((entry) => entry.id !== item.id)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+          .slice(0, 29);
+        const next = [resolved, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+        return { ...previous, continueWatching: next };
+      });
+    },
+    [commit],
+  );
+
+  const updateContinueWatchingProgress = useCallback(
+    (id: string, positionSeconds: number, durationSeconds: number) => {
+      const safePosition = Math.max(0, Number.isFinite(positionSeconds) ? positionSeconds : 0);
+      const safeDuration = Math.max(0, Number.isFinite(durationSeconds) ? durationSeconds : 0);
+      if (safeDuration <= 0) return;
+      commit((previous) => ({
+        ...previous,
+        continueWatching: previous.continueWatching
+          .map((entry) =>
+            entry.id === id
+              ? { ...entry, positionSeconds: safePosition, durationSeconds: safeDuration, updatedAt: Date.now() }
+              : entry,
+          )
+          .sort((a, b) => b.updatedAt - a.updatedAt),
+      }));
+    },
+    [commit],
+  );
+
+  const removeContinueWatching = useCallback(
+    (id: string) => {
+      commit((previous) => ({
+        ...previous,
+        continueWatching: previous.continueWatching.filter((entry) => entry.id !== id),
+      }));
+    },
+    [commit],
+  );
+
+  const clearContinueWatching = useCallback(
+    (ids: string[]) => {
+      const set = new Set(ids);
+      commit((previous) => ({
+        ...previous,
+        continueWatching: previous.continueWatching.filter((entry) => !set.has(entry.id)),
+      }));
+    },
+    [commit],
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      commit((previous) => ({
+        ...previous,
+        settings: { ...previous.settings, ...patch },
+      }));
+    },
+    [commit],
+  );
+
+  const resetSettings = useCallback(() => {
+    commit((previous) => ({ ...previous, settings: defaultSettings }));
+  }, [commit]);
+
+  const patchDownload = useCallback(
+    (id: string, patch: Partial<DownloadRecord>) => {
+      commit((previous) => ({
+        ...previous,
+        downloads: previous.downloads.map((record) =>
+          record.id === id ? { ...record, ...patch, updatedAt: Date.now() } : record,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const startDownloadRecord = useCallback(
+    async (record: DownloadRecord) => {
+      try {
+        const onProgress = ({ bytesWritten, totalBytes }: { bytesWritten: number; totalBytes: number }) => {
+          const progress = totalBytes > 0 ? Math.min(100, (bytesWritten / totalBytes) * 100) : 0;
+          patchDownload(record.id, {
+            progress,
+            bytesWritten,
+            totalBytes,
+            status: 'active',
+          });
+        };
+
+        if (record.downloadLocation?.type === 'saf') {
+          const fileName = `${record.title.replace(/[^\w.-]+/g, '_')}.${record.fileType || 'mp4'}`;
+          patchDownload(record.id, { status: 'active', error: undefined });
+          const safUri = await downloadFileToSaf(
+            record.url,
+            record.headers,
+            record.downloadLocation.uri,
+            fileName,
+            record.fileType,
+            onProgress,
+          );
+          const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+          if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+          patchDownload(record.id, {
+            status: 'completed',
+            progress: 100,
+            destinationUri: safUri,
+            resumeState: undefined,
+          });
+          return;
+        }
+
+        const destination = record.destinationUri
+          ? new File(record.destinationUri)
+          : createDownloadDestination(record.title);
+        if (!record.destinationUri) {
+          patchDownload(record.id, { destinationUri: destination.uri });
+        }
+
+        const task = record.resumeState
+          ? DownloadTask.fromSavable(record.resumeState as never, { onProgress })
+          : File.createDownloadTask(record.url, destination, {
+              onProgress,
+              headers: record.headers,
+            });
+
+        tasksRef.current.set(record.id, task);
+        patchDownload(record.id, { status: 'active', error: undefined });
+        const result = record.resumeState ? await task.resumeAsync() : await task.downloadAsync();
+        const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+
+        if (result) {
+          patchDownload(record.id, {
+            status: 'completed',
+            progress: 100,
+            destinationUri: result.uri,
+            totalBytes: result.size || latest.totalBytes,
+            bytesWritten: result.size || latest.bytesWritten,
+            resumeState: undefined,
+          });
+        }
+      } catch (error) {
+        const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+        patchDownload(record.id, {
+          status: 'failed',
+          error: error instanceof Error ? error.message : 'Download failed',
+        });
+      } finally {
+        tasksRef.current.delete(record.id);
+        setTimeout(() => void pumpRef.current(), 0);
+      }
+    },
+    [patchDownload],
+  );
+
+  const pumpDownloads = useCallback(async () => {
+    if (pumpingRef.current) return;
+    pumpingRef.current = true;
+    try {
+      let current = dataRef.current;
+      let activeCount = current.downloads.filter((entry) => entry.status === 'active').length;
+      const queued = current.downloads
+        .filter((entry) => entry.status === 'queued')
+        .sort((a, b) => a.createdAt - b.createdAt);
+      for (const record of queued) {
+        if (activeCount >= current.settings.downloadConcurrency) break;
+        const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+        if (!latest || latest.status !== 'queued') continue;
+        commit((previous) => ({
+          ...previous,
+          downloads: previous.downloads.map((entry) =>
+            entry.id === record.id ? { ...entry, status: 'active' } : entry,
+          ),
+        }));
+        activeCount += 1;
+        void startDownloadRecord({ ...latest, status: 'active' });
+        current = dataRef.current;
+      }
+    } finally {
+      pumpingRef.current = false;
+    }
+  }, [commit, startDownloadRecord]);
+
+  const pumpRef = useRef(pumpDownloads);
+  useEffect(() => {
+    pumpRef.current = pumpDownloads;
+  }, [pumpDownloads]);
+
+  const enqueueDownload = useCallback(
+    ({
+      title,
+      url,
+      mediaId,
+      headers,
+      fileType,
+      downloadLocation,
+    }: {
+      title: string;
+      url: string;
+      mediaId?: string;
+      headers?: Record<string, string>;
+      fileType?: string;
+      downloadLocation?: {
+        type: 'saf';
+        uri: string;
+        label: string;
+      };
+    }) => {
+      const now = Date.now();
+      const id = makeId('download');
+      const record: DownloadRecord = {
+        id,
+        mediaId,
+        title: title.trim() || 'Untitled download',
+        url: url.trim(),
+        headers,
+        fileType,
+        downloadLocation,
+        status: 'queued',
+        progress: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit((previous) => ({ ...previous, downloads: [record, ...previous.downloads] }));
+      setTimeout(() => void pumpRef.current(), 0);
+      return id;
+    },
+    [commit],
+  );
+
+  const pauseDownload = useCallback(
+    async (id: string) => {
+      const task = tasksRef.current.get(id);
+      if (task) {
+        try {
+          await task.pauseAsync();
+          const resumeState = task.savable();
+          patchDownload(id, { status: 'paused', resumeState });
+        } catch (error) {
+          patchDownload(id, {
+            status: 'failed',
+            error: error instanceof Error ? error.message : 'Pause failed',
+          });
+        }
+      } else {
+        patchDownload(id, { status: 'paused' });
+      }
+      setTimeout(() => void pumpRef.current(), 0);
+    },
+    [patchDownload],
+  );
+
+  const resumeDownload = useCallback(
+    (id: string) => {
+      const task = tasksRef.current.get(id);
+      const record = dataRef.current.downloads.find((entry) => entry.id === id);
+      if (task) {
+        patchDownload(id, { status: 'active' });
+        void task.resumeAsync().catch((error) => {
+          const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+          if (!latest || latest.status !== 'active') return;
+          patchDownload(id, {
+            status: 'failed',
+            error: error instanceof Error ? error.message : 'Resume failed',
+          });
+        });
+        return;
+      }
+      if (!record) return;
+      patchDownload(id, { status: 'queued' });
+      setTimeout(() => void pumpRef.current(), 0);
+    },
+    [patchDownload],
+  );
+
+  const cancelDownload = useCallback(
+    (id: string) => {
+      const task = tasksRef.current.get(id);
+      if (task) {
+        task.cancel();
+        tasksRef.current.delete(id);
+      }
+      patchDownload(id, { status: 'cancelled', error: undefined });
+      setTimeout(() => void pumpRef.current(), 0);
+    },
+    [patchDownload],
+  );
+
+  const retryDownload = useCallback(
+    (id: string) => {
+      patchDownload(id, { status: 'queued', error: undefined, progress: 0 });
+      setTimeout(() => void pumpRef.current(), 0);
+    },
+    [patchDownload],
+  );
+
+  const removeDownload = useCallback(
+    (id: string) => {
+      const task = tasksRef.current.get(id);
+      if (task) {
+        task.cancel();
+        tasksRef.current.delete(id);
+      }
+      commit((previous) => ({
+        ...previous,
+        downloads: previous.downloads.filter((entry) => entry.id !== id),
+      }));
+      setTimeout(() => void pumpRef.current(), 0);
+    },
+    [commit],
+  );
+
+  const addProvider = useCallback(
+    (input: Omit<ProviderConfig, 'id' | 'createdAt'>) => {
+      commit((previous) => ({
+        ...previous,
+        providers: [
+          ...previous.providers,
+          { ...input, id: makeId('provider'), createdAt: Date.now() },
+        ],
+      }));
+    },
+    [commit],
+  );
+
+  const removeProvider = useCallback(
+    (id: string) => {
+      commit((previous) => ({
+        ...previous,
+        providers: previous.providers.filter((entry) => entry.id !== id),
+      }));
+    },
+    [commit],
+  );
+
+  const toggleProvider = useCallback(
+    (id: string) => {
+      commit((previous) => ({
+        ...previous,
+        providers: previous.providers.map((entry) =>
+          entry.id === id ? { ...entry, enabled: !entry.enabled } : entry,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const createCollection = useCallback(
+    (input: { name: string; icon?: string; color?: string }) => {
+      const id = makeId('collection');
+      commit((previous) => ({
+        ...previous,
+        collections: [
+          ...previous.collections,
+          {
+            id,
+            name: input.name.trim() || 'New collection',
+            icon: input.icon,
+            color: input.color,
+            createdAt: Date.now(),
+          },
+        ],
+      }));
+      return id;
+    },
+    [commit],
+  );
+
+  const updateCollection = useCallback(
+    (id: string, patch: Partial<Omit<Collection, 'id' | 'createdAt'>>) => {
+      commit((previous) => ({
+        ...previous,
+        collections: previous.collections.map((entry) =>
+          entry.id === id ? { ...entry, ...patch } : entry,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const deleteCollection = useCallback(
+    (id: string) => {
+      commit((previous) => ({
+        ...previous,
+        collections: previous.collections.filter((entry) => entry.id !== id),
+        media: previous.media.map((item) =>
+          item.collectionIds?.includes(id)
+            ? {
+                ...item,
+                collectionIds: item.collectionIds.filter((entry) => entry !== id),
+              }
+            : item,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const addToCollection = useCallback(
+    (mediaId: string, collectionId: string) => {
+      commit((previous) => ({
+        ...previous,
+        media: previous.media.map((item) => {
+          if (item.id !== mediaId) return item;
+          const ids = item.collectionIds ?? [];
+          if (ids.includes(collectionId)) return item;
+          return { ...item, collectionIds: [...ids, collectionId] };
+        }),
+      }));
+    },
+    [commit],
+  );
+
+  const removeFromCollection = useCallback(
+    (mediaId: string, collectionId: string) => {
+      commit((previous) => ({
+        ...previous,
+        media: previous.media.map((item) =>
+          item.id === mediaId
+            ? {
+                ...item,
+                collectionIds: (item.collectionIds ?? []).filter(
+                  (entry) => entry !== collectionId,
+                ),
+              }
+            : item,
+        ),
+      }));
+    },
+    [commit],
+  );
+
+  const addSearchHistory = useCallback(
+    (query: string) => {
+      const value = query.trim();
+      if (!value) return;
+      commit((previous) => ({
+        ...previous,
+        searchHistory: [value, ...previous.searchHistory.filter((entry) => entry !== value)].slice(0, 30),
+      }));
+    },
+    [commit],
+  );
+
+  const clearSearchHistory = useCallback(() => {
+    commit((previous) => ({ ...previous, searchHistory: [] }));
+  }, [commit]);
+
+  const removeSearchHistory = useCallback(
+    (query: string) => {
+      const value = query.trim();
+      if (!value) return;
+      commit((previous) => ({
+        ...previous,
+        searchHistory: previous.searchHistory.filter((entry) => entry !== value),
+      }));
+    },
+    [commit],
+  );
+
+  const exportBackup = useCallback(() => JSON.stringify(dataRef.current, null, 2), []);
+
+  const importBackup = useCallback(
+    async (json: string) => {
+      const parsed = JSON.parse(json) as PersistedAppData;
+      const imported: PersistedAppData = {
+        ...emptyAppData,
+        ...parsed,
+        settings: { ...defaultSettings, ...(parsed.settings ?? {}) },
+        media: Array.isArray(parsed.media) ? parsed.media : [],
+        watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : [],
+        downloads: Array.isArray(parsed.downloads) ? parsed.downloads : [],
+        providers: Array.isArray(parsed.providers) ? parsed.providers : [],
+        collections: Array.isArray(parsed.collections) ? parsed.collections : [],
+        searchHistory: Array.isArray(parsed.searchHistory) ? parsed.searchHistory : [],
+        progress: parsed.progress ?? {},
+        continueWatching: Array.isArray(parsed.continueWatching) ? parsed.continueWatching : [],
+      };
+      commit(() => imported);
+      await saveAppData(imported);
+    },
+    [commit],
+  );
+
+  const syncWithSnapshot = useCallback(
+    (snapshot: SyncSnapshot) => {
+      const merged = mergeSyncSnapshots(dataRef.current, snapshot);
+      commit(() => merged);
+      void saveAppData(merged);
+    },
+    [commit],
+  );
+
+  const resetAll = useCallback(async () => {
+    for (const task of tasksRef.current.values()) {
+      try {
+        task.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    tasksRef.current.clear();
+    mainStorage.clearAll();
+    cacheStorage.clearAll();
+    providerKvStorage.clearAll();
+    providerCookieStorage.clearAll();
+    extensionStorage.clearAll();
+    providersStorage.setActiveProvider(null);
+    providersStorage.setProviderOrder([]);
+    commit(() => ({
+      ...emptyAppData,
+      settings: defaultSettings,
+      media: [],
+      watchlist: [],
+      downloads: [],
+      providers: [],
+      collections: [],
+      searchHistory: [],
+      progress: {},
+      continueWatching: [],
+    }));
+    await clearAppData();
+    await AsyncStorage.removeItem('astra.app-data.v1');
+  }, [commit]);
+
+  const value: AppContextValue = {
+    ready,
+    data,
+    theme,
+    importMedia,
+    importFolder,
+    addUrlMedia,
+    removeMedia,
+    toggleWatchlist,
+    isWatchlisted,
+    updateProgress,
+    clearProgress,
+    upsertContinueWatching,
+    updateContinueWatchingProgress,
+    removeContinueWatching,
+    clearContinueWatching,
+    updateSettings,
+    resetSettings,
+    enqueueDownload,
+    pauseDownload,
+    resumeDownload,
+    cancelDownload,
+    retryDownload,
+    removeDownload,
+    addProvider,
+    removeProvider,
+    toggleProvider,
+    createCollection,
+    updateCollection,
+    deleteCollection,
+    addToCollection,
+    removeFromCollection,
+    addSearchHistory,
+    removeSearchHistory,
+    clearSearchHistory,
+    exportBackup,
+    importBackup,
+    syncWithSnapshot,
+    resetAll,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within AppProvider');
+  }
+  return context;
+}
+
+export function useTheme() {
+  return useApp().theme;
+}

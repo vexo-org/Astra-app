@@ -1,0 +1,449 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { File } from 'expo-file-system';
+import { useApp, useTheme } from '../../context/AppContext';
+import { AppScreen } from '../../components/common/AppScreen';
+import { AppButton } from '../../components/common/AppButton';
+import { ProgressBar } from '../../components/common/ProgressBar';
+import { DownloadSheet } from '../../components/DownloadSheet';
+import { M3_TYPE, radii, spacing } from '../../theme';
+import type { DownloadRecord, DownloadStatus } from '../../types';
+import { formatBytes, formatRelativeTime } from '../../utils';
+
+const statusLabels: Record<DownloadStatus, string> = {
+  queued: 'Queued',
+  active: 'Downloading',
+  paused: 'Paused',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+export default function DownloadsScreen() {
+  const { colors, accent } = useTheme();
+  const { data, pauseDownload, resumeDownload, cancelDownload, retryDownload, removeDownload } = useApp();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const [sheetVisible, setSheetVisible] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const current = data.downloads.filter((entry) => entry.status !== 'completed');
+  const completed = data.downloads.filter((entry) => entry.status === 'completed');
+  const hasCards = completed.length > 0;
+
+  const toggleSelection = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const exitSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const selectAll = () => {
+    setSelectedIds((prev) =>
+      prev.size === completed.length ? new Set() : new Set(completed.map((entry) => entry.id)),
+    );
+  };
+
+  const invertSelection = () => {
+    setSelectedIds((prev) => {
+      const next = new Set<string>();
+      for (const entry of completed) if (!prev.has(entry.id)) next.add(entry.id);
+      return next;
+    });
+  };
+
+  const isAllSelected = completed.length > 0 && selectedIds.size === completed.length;
+
+  const removeSelected = () => {
+    selectedIds.forEach((id) => removeDownload(id));
+    exitSelection();
+  };
+
+  const openDownload = async (record: DownloadRecord) => {
+    if (record.mediaId) {
+      router.push({ pathname: '/details', params: { id: record.mediaId } });
+      return;
+    }
+    if (!record.destinationUri) return;
+    try {
+      await File.preview(new File(record.destinationUri), { title: record.title || 'Downloaded media' });
+    } catch (error) {
+      Alert.alert('Cannot open file', error instanceof Error ? error.message : 'No app can preview this file.');
+    }
+  };
+
+  const itemSpacing = 10;
+  const availableWidth = width - 24;
+  const numColumns = Math.max(2, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
+  const itemWidth = (availableWidth - itemSpacing * (numColumns - 1)) / numColumns;
+
+  const renderCurrentRow = (record: DownloadRecord) => {
+    const failed = record.status === 'failed';
+    const tint = failed ? colors.danger : accent.color;
+    return (
+      <View
+        key={record.id}
+        style={[styles.currentCard, { backgroundColor: colors.surfaceContainerHigh, borderColor: colors.border }]}>
+        <View style={styles.currentTop}>
+          <View style={[styles.thumb, { backgroundColor: colors.surfaceContainerHighest }]}>
+            <Ionicons name="film-outline" size={26} color={accent.color} />
+          </View>
+          <View style={styles.currentText}>
+            <View style={styles.currentTitleRow}>
+              <Text style={[M3_TYPE.titleMedium, styles.currentTitle, { color: colors.text }]} numberOfLines={2}>
+                {record.title}
+              </Text>
+              <Text style={[M3_TYPE.labelMedium, { color: failed ? colors.danger : colors.textMuted }]}>
+                {statusLabels[record.status]}
+              </Text>
+            </View>
+            <View style={styles.currentProgress}>
+              <ProgressBar progress={record.status === 'queued' ? 0 : record.progress} height={4} />
+              <View style={styles.bytesRow}>
+                <Text style={[M3_TYPE.bodySmall, { color: colors.textMuted }]} numberOfLines={1}>
+                  {record.bytesWritten
+                    ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
+                    : record.url}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {record.error ? (
+          <Text style={[M3_TYPE.bodySmall, { color: colors.danger, marginTop: 8 }]}>{record.error}</Text>
+        ) : null}
+
+        <View style={styles.currentActions}>
+          {record.status === 'active' ? (
+            <ActionButton label="Pause" icon="pause" color={accent.color} onPress={() => void pauseDownload(record.id)} />
+          ) : null}
+          {record.status === 'paused' ? (
+            <ActionButton label="Resume" icon="play" color={accent.color} onPress={() => resumeDownload(record.id)} />
+          ) : null}
+          {failed || record.status === 'cancelled' ? (
+            <ActionButton label="Retry" icon="refresh" color={accent.color} onPress={() => retryDownload(record.id)} />
+          ) : null}
+          {record.status === 'active' || record.status === 'paused' || record.status === 'queued' ? (
+            <ActionButton label="Cancel" icon="close" color={colors.danger} onPress={() => cancelDownload(record.id)} />
+          ) : (
+            <ActionButton label="Remove" icon="trash-outline" color={colors.textMuted} onPress={() => removeDownload(record.id)} />
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <AppScreen scroll={false} contentStyle={styles.flex}>
+      <View style={styles.container}>
+        {selectionMode ? (
+          <View style={[styles.selectionToolbar, { backgroundColor: colors.surfaceContainerHigh, borderBottomColor: colors.border }]}>
+            <View style={styles.row}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} style={styles.iconBtn}>
+                <Ionicons name="close" size={26} color={colors.text} />
+              </Pressable>
+              <Text style={[styles.selectionTitle, { color: colors.text }]}>{selectedIds.size} selected</Text>
+            </View>
+            <View style={styles.row}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+                <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+                <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.text} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        <FlatList
+          data={selectionMode ? completed : completed}
+          key={`downloads-${numColumns}`}
+          keyExtractor={(item) => item.id}
+          numColumns={numColumns}
+          columnWrapperStyle={numColumns > 1 ? { gap: itemSpacing, justifyContent: 'flex-start' } : undefined}
+          contentContainerStyle={{ paddingBottom: selectionMode ? 120 : 60 }}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            selectionMode ? undefined : (
+              <View>
+                <View style={styles.headerRow}>
+<Text style={[M3_TYPE.headlineLarge, styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+                  Downloads
+                </Text>
+                  <View style={styles.row}>
+                    {hasCards ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Select items"
+                        onPress={() => setSelectionMode(true)}
+                        style={[styles.selectBtn, { backgroundColor: colors.surfaceContainerHigh }]}>
+                        <Ionicons name="checkbox-outline" size={18} color={accent.color} />
+                        <Text style={[styles.selectBtnText, { color: accent.color }]}>Select</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+
+                {current.length > 0 ? (
+                  <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                      <Text style={[M3_TYPE.titleLarge, { color: colors.text }]}>Current Downloads</Text>
+                      <View style={[styles.countBadge, { backgroundColor: colors.secondaryContainer }]}>
+                        <Text style={[M3_TYPE.labelMedium, { color: colors.onSecondaryContainer }]}>{current.length}</Text>
+                      </View>
+                    </View>
+                    {current.map(renderCurrentRow)}
+                  </View>
+                ) : null}
+
+                {completed.length > 0 ? (
+                  <Text style={[M3_TYPE.titleLargeEmphasized, styles.downloadedTitle, { color: colors.text }]}>Downloaded</Text>
+                ) : null}
+              </View>
+            )
+          }
+          ListEmptyComponent={
+            data.downloads.length === 0 && !selectionMode ? (
+              <View style={styles.emptyWrap}>
+                <Ionicons name="download-outline" size={72} color={colors.textMuted} />
+                <Text style={[M3_TYPE.bodyLarge, styles.emptyMsg, { color: colors.textMuted }]}>
+                  Your downloaded library is empty
+                </Text>
+                <AppButton label="Explore Content" icon="compass-outline" onPress={() => router.push('/')} />
+              </View>
+            ) : undefined
+          }
+          renderItem={({ item }) => {
+            const selected = selectedIds.has(item.id);
+            return (
+              <Pressable
+                style={{ width: itemWidth }}
+                delayLongPress={350}
+                onLongPress={() => {
+                  setSelectionMode(true);
+                  toggleSelection(item.id);
+                }}
+                onPress={() => {
+                  if (selectionMode) toggleSelection(item.id);
+                  else void openDownload(item);
+                }}>
+                <View
+                  style={[
+                    styles.poster,
+                    {
+                      backgroundColor: selected ? colors.primaryContainer : colors.surfaceContainerHigh,
+                      borderColor: selected ? accent.color : 'transparent',
+                      borderWidth: selected ? 2 : 0,
+                    },
+                  ]}>
+                  {selectionMode ? (
+                    <View
+                      style={[
+                        styles.selectionCircle,
+                        {
+                          backgroundColor: selected ? accent.color : 'rgba(0,0,0,0.55)',
+                          borderColor: selected ? accent.color : 'rgba(255,255,255,0.6)',
+                        },
+                      ]}>
+                      {selected ? <Ionicons name="checkmark" size={14} color="#08080F" /> : null}
+                    </View>
+                  ) : null}
+                  <Text style={[M3_TYPE.headlineMediumEmphasized, { color: colors.textMuted }]}>
+                    {(item.title || '?').slice(0, 1).toUpperCase()}
+                  </Text>
+                </View>
+                <Text
+                  style={[M3_TYPE.labelMediumEmphasized, styles.cardTitle, { color: selected ? colors.onPrimaryContainer : colors.text }]}
+                  numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={[M3_TYPE.labelSmall, styles.cardSubtitle, { color: selected ? colors.onPrimaryContainer : colors.textMuted }]} numberOfLines={1}>
+                  {formatRelativeTime(item.updatedAt)}
+                </Text>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
+
+      {selectionMode ? (
+        <View style={[styles.bottomBarWrap, { bottom: 24 }]}>
+          <View style={[styles.bottomBar, { backgroundColor: colors.surfaceContainerHighest, borderColor: colors.border }]}>
+            <View style={styles.row}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+                <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.textMuted} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+                <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
+              </Pressable>
+              <Text style={[styles.bottomCount, { color: colors.textMuted }]}>{selectedIds.size} selected</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove selected items"
+              disabled={selectedIds.size === 0}
+              onPress={removeSelected}
+              style={[
+                styles.removeBtn,
+                {
+                  backgroundColor: selectedIds.size > 0 ? colors.danger : colors.surfaceContainerHigh,
+                  opacity: selectedIds.size === 0 ? 0.45 : 1,
+                },
+              ]}>
+              <Ionicons name="trash-outline" size={20} color={selectedIds.size > 0 ? '#08080F' : colors.textMuted} />
+              <Text style={[styles.removeText, { color: selectedIds.size > 0 ? '#08080F' : colors.textMuted }]}>Remove</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      <DownloadSheet visible={sheetVisible} onClose={() => setSheetVisible(false)} />
+    </AppScreen>
+  );
+}
+
+function ActionButton({
+  label,
+  icon,
+  color,
+  background,
+  onPress,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  background?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[styles.actionBtn, { backgroundColor: background ?? 'transparent', borderWidth: background ? 0 : 1, borderColor: 'rgba(255,255,255,0.12)' }]}>
+      <Ionicons name={icon} size={16} color={color} />
+      <Text style={[M3_TYPE.labelLarge, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  container: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  headerTitle: { flex: 1, marginRight: 12 },
+  headerIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  selectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  selectBtnText: { fontSize: 14, fontWeight: '600' },
+  section: { paddingHorizontal: 12, marginBottom: 20 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  countBadge: { minWidth: 32, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
+  currentCard: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 12,
+    marginBottom: 12,
+  },
+  currentTop: { flexDirection: 'row' },
+  thumb: { width: 64, height: 96, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  currentText: { marginLeft: 12, flex: 1 },
+  currentTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  currentTitle: { flex: 1 },
+  currentProgress: { marginTop: 12 },
+  bytesRow: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
+  currentActions: { marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  downloadedTitle: { paddingHorizontal: 18, marginBottom: 8 },
+  poster: {
+    height: 150,
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: { marginTop: 7 },
+  cardSubtitle: { marginTop: 1 },
+  selectionCircle: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 84, marginBottom: 48, paddingHorizontal: 24 },
+  emptyMsg: { fontSize: 16, marginTop: 16, marginBottom: 24, textAlign: 'center' },
+  selectionToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  selectionTitle: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  bottomBarWrap: { position: 'absolute', left: 16, right: 16 },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+  },
+  bottomCount: { fontSize: 14, fontWeight: '500' },
+  removeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  removeText: { fontSize: 14, fontWeight: '700' },
+});
