@@ -23,6 +23,7 @@ import {
   NativeModules,
   Platform,
   Pressable,
+  TouchableOpacity,
   ScrollView,
   StyleSheet,
   Text,
@@ -56,10 +57,16 @@ import {
 import { PlayerSubtitleOverlay } from '../components/player/PlayerSubtitleOverlay';
 import { PlayerSettingsSheet, type SettingsTab } from '../components/PlayerSettingsSheet';
 import { usePlayerTVControls } from '../lib/tv/usePlayerTVControls';
+import { isTV } from '../lib/tv/constants';
 import { CastDeviceSheet } from '../components/player/CastDeviceSheet';
 import {dlnaService, type DlnaDevice} from '../lib/remote/dlnaService';
 import { TVFocusable, TVFocusPressable } from '../components/tv';
 import { useApp, useTheme } from '../context/AppContext';
+
+// Vega parity: on phone the center play button is a plain TouchableOpacity.
+// TVFocusPressable renders a focus-border View that shows a D-pad-style select
+// box on touch devices.
+const CenterPlayButton = isTV ? TVFocusPressable : TouchableOpacity;
 import {
   getTopControlLimit,
   normalizePlayerControlLayout,
@@ -1922,7 +1929,7 @@ export default function PlayerScreen() {
           <Animated.View
             pointerEvents="box-none"
             style={[localStyles.centerControls, { opacity: controlsOpacityAnim } as any]}>
-            <TVFocusPressable
+            <CenterPlayButton
               accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
               onPress={togglePlayPause}
               hasTVPreferredFocus={showControls}
@@ -1947,7 +1954,7 @@ export default function PlayerScreen() {
                   color="#FFFFFF"
                 />
               )}
-            </TVFocusPressable>
+            </CenterPlayButton>
           </Animated.View>
         ) : null}
 

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  FlatList,
   Linking,
   ScrollView,
   StyleSheet,
@@ -14,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { TVFocusable, TVFocusGuide } from '../components/tv';
 import { AppButton } from '../components/common/AppButton';
 import { AppHeader } from '../components/common/AppHeader';
@@ -71,6 +72,9 @@ function InfoAction({
     </TVFocusable>
   );
 }
+
+const EMPTY_LIST: readonly never[] = [];
+const renderNull = () => null;
 
 const extractImdbId = (value?: string): string | undefined => {
   if (!value) return undefined;
@@ -421,6 +425,7 @@ export default function DetailsScreen() {
             <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="Go back"
+              hasTVPreferredFocus
               onPress={() => router.back()}
               borderRadius={22}
               style={{
@@ -472,8 +477,8 @@ export default function DetailsScreen() {
             </View>
           </EmptyState>
         ) : (
-          <Animated.View entering={FadeIn.duration(320)} style={{ flex: 1 }}>
-            <TVFocusGuide autoFocus trapFocusDown trapFocusRight style={{ flex: 1 }}>
+          <Animated.View style={{ flex: 1 }}>
+            <TVFocusGuide autoFocus style={{ flex: 1 }}>
             <View
               pointerEvents="none"
               style={{
@@ -499,12 +504,17 @@ export default function DetailsScreen() {
               ) : null}
             </View>
             <StatusBarScrim visible={statusBarScrimVisible} />
-            <ScrollView
+            <FlatList
+              data={EMPTY_LIST}
+              renderItem={renderNull}
+              keyExtractor={(_, index) => String(index)}
               style={{ flex: 1 }}
               showsVerticalScrollIndicator={false}
               onScroll={handleScroll}
               scrollEventThrottle={16}
-              contentContainerStyle={{ paddingBottom: 190 }}>
+              contentContainerStyle={{ paddingBottom: 190 }}
+              ListHeaderComponent={
+                <>
               <View style={{ height: 340, overflow: 'hidden', width: '100%' }}>
                 <LinearGradient
                   colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', '#000000']}
@@ -543,6 +553,7 @@ export default function DetailsScreen() {
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
+                  hasTVPreferredFocus
                   onPress={() => router.back()}
                   borderRadius={22}
                   style={{
@@ -795,7 +806,9 @@ export default function DetailsScreen() {
                 />
               </View>
             ) : null}
-            </ScrollView>
+                </>
+              }
+            />
             </TVFocusGuide>
           </Animated.View>
         )}
@@ -853,7 +866,7 @@ export default function DetailsScreen() {
   };
 
   return (
-    <TVFocusGuide autoFocus trapFocusDown trapFocusRight style={{ flex: 1 }}>
+    <TVFocusGuide autoFocus style={{ flex: 1 }}>
     <AppScreen>
       <AppHeader
         title="Details"

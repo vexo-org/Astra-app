@@ -54,6 +54,7 @@ import type {
   WatchProgress,
 } from '../types';
 import { makeId } from '../utils';
+import { scheduleWhenIdle } from '../lib/performance/idleWork';
 
 interface AppContextValue {
   ready: boolean;
@@ -450,7 +451,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       } finally {
         tasksRef.current.delete(record.id);
-        setTimeout(() => void pumpRef.current(), 0);
+        scheduleWhenIdle(() => void pumpRef.current());
       }
     },
     [patchDownload],

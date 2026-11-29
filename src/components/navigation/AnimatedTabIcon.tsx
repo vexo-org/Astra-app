@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import Svg, { G } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
@@ -25,7 +25,7 @@ type AnimatedTabIconProps = {
   size?: number;
 };
 
-export function AnimatedTabIcon({
+export const AnimatedTabIcon = memo(function AnimatedTabIcon({
   name,
   active,
   color,
@@ -66,4 +66,4 @@ export function AnimatedTabIcon({
       )}
     </Svg>
   );
-}
+});

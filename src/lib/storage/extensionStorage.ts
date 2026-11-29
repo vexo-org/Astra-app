@@ -66,17 +66,10 @@ const CODEBERG_RAW_PREFIX = 'https://codeberg.org/';
 const GITLAB_RAW_PREFIX = 'https://gitlab.com/';
 const BITBUCKET_RAW_PREFIX = 'https://bitbucket.org/';
 
-const JSDELIVR_PREFIX = 'https://cdn.jsdelivr.net/gh/';
-
-// Some networks (ISPs/regions) block raw.githubusercontent.com. Route GitHub
-// raw sources through the jsDelivr CDN mirror, which serves the same files.
-export const toReachableSourceUrl = (url: string): string => {
-  if (!url || !url.startsWith(GITHUB_RAW_PREFIX)) return url;
-  return url
-    .replace(GITHUB_RAW_PREFIX, JSDELIVR_PREFIX)
-    .replace('/refs/heads/', '@')
-    .replace('/refs/tags/', '@');
-};
+// Prefer the original source URL (raw.githubusercontent.com etc.) like Vega.
+// jsDelivr was previously forced here, which caused "Network Error" on networks
+// where the raw host works fine; keep the direct source URL instead.
+export const toReachableSourceUrl = (url: string): string => url;
 
 export const getManifestUrl = (sourceUrl: string): string =>
   `${toReachableSourceUrl(sourceUrl)}/manifest.json`;
@@ -405,6 +398,42 @@ class ExtensionStorage {
    * Get provider modules cache
    */
   getProviderModules(
+    providerValue: string,
+    sourceAuthor?: string,
+  ): ProviderModule | undefined {
+    const result = this.resolveProviderModules(providerValue, sourceAuthor);
+    return result ? this.applyProviderPatches(result) : undefined;
+  }
+
+  /**
+   * YouTube now serves search results in the `lockupViewModel` shape instead of
+   * `videoRenderer`. The published module (v1.4) only walks `videoRenderer`, so
+   * every search/home grid comes back empty. Rewrite the cached `posts` module to
+   * also convert a `lockupViewModel` node into the `videoRenderer` shape the
+   * extractor already understands. Idempotent: the marker only matches the
+   * unpatched source.
+   */
+  private applyProviderPatches(module: ProviderModule): ProviderModule {
+    if (module.value !== 'youtube' || !module.modules?.posts) {
+      return module;
+    }
+    const posts = module.modules.posts;
+    const marker = 'if(obj.videoRenderer){const vr=obj.videoRenderer,';
+    if (!posts.includes(marker)) {
+      return module;
+    }
+    const replacement =
+      'if(obj.videoRenderer||obj.lockupViewModel){const vr=obj.videoRenderer||((lv)=>({videoId:lv.contentId,title:{runs:[{text:(lv.metadata&&lv.metadata.lockupMetadataViewModel&&lv.metadata.lockupMetadataViewModel.title&&lv.metadata.lockupMetadataViewModel.title.content)||\'\'}]},ownerText:{runs:[{text:(lv.metadata&&lv.metadata.lockupMetadataViewModel&&lv.metadata.lockupMetadataViewModel.metadata&&lv.metadata.lockupMetadataViewModel.metadata.content)||\'\'}]},shortViewCountText:{simpleText:\'\'},lengthText:{simpleText:\'\'}}))(obj.lockupViewModel),';
+    return {
+      ...module,
+      modules: {
+        ...module.modules,
+        posts: posts.split(marker).join(replacement),
+      },
+    };
+  }
+
+  private resolveProviderModules(
     providerValue: string,
     sourceAuthor?: string,
   ): ProviderModule | undefined {

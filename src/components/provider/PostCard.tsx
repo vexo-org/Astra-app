@@ -15,14 +15,14 @@ interface PostCardProps {
   width?: number;
   showTitle?: boolean;
   subtitle?: string;
-  aspectRatio?: number;
+  aspectRatio?: number | string;
   selected?: boolean;
   selectionMode?: boolean;
   interactive?: boolean;
   onLongPress?: () => void;
 }
 
-function normalizeAspectRatio(raw?: number | string): number {
+export function normalizeAspectRatio(raw?: number | string): number {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
     return Math.max(0.4, Math.min(3, raw));
   }

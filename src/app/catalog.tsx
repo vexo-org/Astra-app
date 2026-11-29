@@ -19,7 +19,7 @@ import { deduplicatePosts } from '../lib/providers/deduplicatePosts';
 import type { Post } from '../lib/providers/types';
 import { providerManager } from '../lib/services/ProviderManager';
 import { radii, spacing } from '../theme';
-import PostCard from '../components/provider/PostCard';
+import PostCard, { normalizeAspectRatio } from '../components/provider/PostCard';
 
 export default function CatalogScreen() {
   const params = useLocalSearchParams<{
@@ -167,9 +167,24 @@ export default function CatalogScreen() {
     }
   }, [filter, searchQuery, hasMore, page, providerValue]);
 
-  const numColumns = 2;
   const gap = spacing.md;
-  const cardWidth = (Math.min(width, 720) - 40 - gap) / numColumns;
+  // Derive the grid from the dominant aspect ratio, matching Vega's ScrollList:
+  // landscape (16:9) rows use fewer, wider columns; portrait rows use more.
+  const dominantRatio = useMemo(() => {
+    const postWithRatio = posts.find((p) => p && p.aspectRatio != null);
+    return postWithRatio ? normalizeAspectRatio(postWithRatio.aspectRatio) : 2 / 3;
+  }, [posts]);
+  const isLandscapeCatalog = dominantRatio > 1.2;
+  const targetPosterWidth = isLandscapeCatalog ? 160 : 100;
+  const gridAvailableWidth = Math.min(width, 720) - 40;
+  const minColumns = isLandscapeCatalog
+    ? width < 360 ? 1 : 2
+    : width < 350 ? 2 : 3;
+  const numColumns = Math.max(
+    minColumns,
+    Math.floor(gridAvailableWidth / (targetPosterWidth + gap * 2)),
+  );
+  const cardWidth = Math.floor(gridAvailableWidth / numColumns) - gap * 2;
 
   return (
     <AppScreen scroll={false}>
@@ -197,6 +212,7 @@ export default function CatalogScreen() {
           </View>
         ) : (
           <FlatList
+            key={`cols-${numColumns}`}
             data={posts}
             keyExtractor={(item, index) => `${item.link || item.title}_${index}`}
             numColumns={numColumns}
@@ -210,7 +226,7 @@ export default function CatalogScreen() {
                   providerValue={item.provider || providerValue}
                   width={cardWidth}
                   showTitle
-                  aspectRatio={2 / 3}
+                  aspectRatio={item.aspectRatio ?? dominantRatio}
                 />
               </View>
             )}

@@ -1,10 +1,12 @@
 import { Tabs } from 'expo-router';
 import { useTheme } from '../../context/AppContext';
+import { navigationWorkListeners } from '../../lib/performance/idleWork';
 
 export default function TabsLayout() {
   const { colors } = useTheme();
   return (
     <Tabs
+      screenListeners={navigationWorkListeners}
       tabBar={() => null}
       screenOptions={{
         headerShown: false,

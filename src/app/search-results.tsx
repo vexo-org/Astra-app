@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../context/AppContext';
+import { scheduleWhenIdle } from '../lib/performance/idleWork';
 import { useProviderLibrary } from '../context/ProviderLibraryContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ProviderExtension } from '../lib/storage/extensionStorage';
@@ -224,8 +225,8 @@ export default function SearchResultsScreen() {
     abortController.current = new AbortController();
     const signal = abortController.current.signal;
 
-    // Defer state resets one tick to avoid cascading renders in effect body
-    const resetTimer = setTimeout(() => {
+    // Defer state resets off the critical path so navigation/scroll stays smooth.
+    const resetTimer = scheduleWhenIdle(() => {
       searchDataRef.current = [];
       emptyResultsRef.current = [];
       setSearchData([]);
@@ -239,12 +240,12 @@ export default function SearchResultsScreen() {
           error: undefined as string | undefined,
         })),
       );
-    }, 0);
+    });
 
     void searchProviders(orderedProviders, signal);
 
     return () => {
-      clearTimeout(resetTimer);
+      resetTimer();
       if (abortController.current) {
         abortController.current.abort();
         abortController.current = null;

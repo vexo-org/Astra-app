@@ -37,6 +37,7 @@ import {
   validateDownloadLocationAccess,
 } from '../lib/downloadLocation';
 import { useApp, useTheme } from '../context/AppContext';
+import { TVFocusable } from './tv';
 
 const CARD_BG = '#171717';
 const CONTROL_TEXT = '#F5F0EF';
@@ -76,14 +77,13 @@ function EpisodeCard({
   useEffect(() => setFailed(false), [image]);
   const showImage = Boolean(image) && !failed;
   return (
-    <Pressable
+    <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={`Play ${title}`}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { opacity: completed ? 0.6 : pressed ? 0.85 : 1 },
-      ]}>
+      borderRadius={12}
+      focusBorderColor={accent}
+      style={[styles.card, { opacity: completed ? 0.6 : 1 }]}>
       <View style={styles.cardInner}>
         {showImage ? (
           <Image
@@ -108,7 +108,13 @@ function EpisodeCard({
             </Text>
           ) : null}
         </View>
-        <Pressable onPress={onDownload} hitSlop={8} style={styles.downloadBtn}>
+        <TVFocusable
+          accessibilityRole="button"
+          accessibilityLabel={`Download ${title}`}
+          onPress={onDownload}
+          borderRadius={8}
+          focusBorderColor={accent}
+          style={styles.downloadBtn}>
           {downloading ? (
             <Host matchContents style={{ height: 24, width: 24 }}>
               <NativeLoadingIndicator color="#FFFFFF" modifiers={[size(24, 24)]} />
@@ -116,9 +122,9 @@ function EpisodeCard({
           ) : (
             <Octicons name="download" size={22} color="#FFFFFF" />
           )}
-        </Pressable>
+        </TVFocusable>
       </View>
-    </Pressable>
+    </TVFocusable>
   );
 }
 
@@ -442,13 +448,15 @@ export default function SeasonList({
               </Pressable>
             ) : null}
           </View>
-          <Pressable
+          <TVFocusable
             accessibilityRole="button"
             accessibilityLabel="Toggle sort order"
             onPress={() => setSortDesc((v) => !v)}
+            borderRadius={10}
+            focusBorderColor={accent.color}
             style={styles.sortBtn}>
             <Ionicons name={sortDesc ? 'arrow-down' : 'arrow-up'} size={24} color={CONTROL_TEXT} />
-          </Pressable>
+          </TVFocusable>
         </View>
       ) : null}
 

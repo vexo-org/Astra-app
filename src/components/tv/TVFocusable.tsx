@@ -131,7 +131,6 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     }, [isNavFocused, isFocused, scale, borderOpacity]);
 
     const handlePress = useCallback(() => {
-      console.log('[TVDBG] press', accessibilityLabel, 'focusable', isCurrentlyFocusable);
       if (!isCurrentlyFocusable) return;
       if (isTV) {
         const now = Date.now();
@@ -143,7 +142,6 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
 
     const handleFocus = useCallback(() => {
       if (!isCurrentlyFocusable) return;
-      console.log('[TVDBG] focus', accessibilityLabel, 'navFocused', isNavFocused);
       setIsFocused(true);
       rememberFocus();
       // Keep the TV focus ring within the control's layout bounds.
@@ -301,7 +299,7 @@ const TVFocusGuideImpl: React.FC<TVFocusGuideProps> = ({
       .filter((handle): handle is number => handle != null);
     setDestinationHandles(previous =>
       previous.length === next.length &&
-      previous.every((handle, index) => handle === next[index])
+        previous.every((handle, index) => handle === next[index])
         ? previous
         : next,
     );

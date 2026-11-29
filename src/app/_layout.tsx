@@ -1,4 +1,13 @@
+// Vega parity: strip verbose console in production. Each console call formats
+// its arguments and crosses into native logcat on the JS thread, which adds up
+// in hot paths (provider fetches, playback, downloads, navigation).
+if (!__DEV__) {
+  console.trace = () => {};
+  console.debug = () => {};
+}
+
 import { Stack, usePathname, useSegments } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +18,8 @@ import { ProviderSandboxHost } from '../components/ProviderSandboxHost';
 import { WafWebViewDialog } from '../components/WafWebViewDialog';
 import { BottomNav } from '../components/BottomNav';
 import { isTV } from '../lib/tv/constants';
+import { syncByeDpiSettings } from '../lib/services/byeDpiService';
+import { navigationWorkListeners, scheduleWhenIdle } from '../lib/performance/idleWork';
 
 function PersistentBottomNav() {
   const segments = useSegments();
@@ -45,6 +56,18 @@ function RootShell() {
   const { isDark, colors } = useTheme();
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_700Bold });
 
+  // Vega parity: start ByeDPI at app launch using saved settings, not only
+  // when the Settings screen mounts. Without this, providers fail until the
+  // user opens Settings.
+  useEffect(() => {
+    if (!ready) return;
+    scheduleWhenIdle(() =>
+      syncByeDpiSettings().catch((e) =>
+        console.warn('[ByeDPI] Failed to sync settings:', e),
+      ),
+    );
+  }, [ready]);
+
   if (!fontsLoaded || !ready) {
     // Vega parity: no JS loading spinner on startup. Hold on the app
     // background until fonts + store are ready, then render directly.
@@ -64,6 +87,7 @@ function RootShell() {
           <PersistentBottomNav />
           <View style={styles.content}>
             <Stack
+              screenListeners={navigationWorkListeners}
               screenOptions={{
                 headerShown: false,
                 contentStyle: { backgroundColor: colors.background },
@@ -82,6 +106,7 @@ function RootShell() {
       ) : (
         <>
           <Stack
+            screenListeners={navigationWorkListeners}
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: colors.background },

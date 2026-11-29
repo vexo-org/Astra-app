@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
+import { TVFocusable } from '../tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
 
 interface AppHeaderProps {
@@ -19,16 +20,19 @@ export function AppHeader({ title, subtitle, showBack, right, large }: AppHeader
   return (
     <View style={[styles.row, large && styles.large]}>
       {showBack ? (
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
+          hasTVPreferredFocus
           onPress={() => router.back()}
-          style={({ pressed }) => [
+          borderRadius={radii.pill}
+          focusBorderColor={colors.text}
+          style={[
             styles.back,
-            { backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: colors.border },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}>
           <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
+        </TVFocusable>
       ) : null}
       <View style={styles.titleWrap}>
         <Text style={[styles.title, large && styles.largeTitle, { color: colors.text }]} numberOfLines={1}>

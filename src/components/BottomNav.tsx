@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, findNodeHandle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -36,7 +36,7 @@ const ITEMS: Item[] = [
   { key: 'settings', label: 'Settings', icon: 'settings', href: '/settings' },
 ];
 
-export function NavButton({
+export const NavButton = memo(function NavButton({
   item,
   focused,
   pillColor,
@@ -110,18 +110,14 @@ export function NavButton({
       </Text>
     </TVFocusable>
   );
-}
+});
 
 export function BottomNav({ active = 'index' }: { active?: TabKey }) {
   const { colors, accent } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [pressedKey, setPressedKey] = useState<TabKey | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(() => () => {}, []);
 
   // Keep the TV navigation store's active tab in sync so D-pad right targets
   // the visible screen's saved focus handle.
@@ -130,13 +126,10 @@ export function BottomNav({ active = 'index' }: { active?: TabKey }) {
   }, [active]);
 
   const handlePress = (item: Item) => {
-    if (timer.current) clearTimeout(timer.current);
-    setPressedKey(item.key);
     router.navigate(item.href as any);
-    timer.current = setTimeout(() => setPressedKey(null), 400);
   };
 
-  const focusedKey = pressedKey ?? active;
+  const focusedKey = active;
 
   // TV: left navigation rail (vertical, full height) — mirrors Vega.
   if (isTV) {

@@ -11,7 +11,7 @@ import { useTheme } from '../../context/AppContext';
 import type { Post } from '../../lib/providers/types';
 import { radii, spacing } from '../../theme';
 import { TVFocusable, TVFocusGuide } from '../tv';
-import PostCard from './PostCard';
+import PostCard, { normalizeAspectRatio } from './PostCard';
 import { SkeletonLoader } from '../ui/SkeletonLoader';
 
 const SKELETON_CARD_SPAN = 136;
@@ -128,17 +128,23 @@ export const ProviderPostRow = memo(function ProviderPostRow({
         <TVFocusGuide autoFocus={false} style={{ overflow: 'visible' }}>
           <FlatList
             data={displayPosts}
-            keyExtractor={(item, index) => `${item.link || item.title}_${index}`}
-            renderItem={({ item }) => (
-              <View style={{ width: cardWidth }}>
-                <PostCard
-                  post={item}
-                  providerValue={providerValue}
-                  width={cardWidth}
-                  aspectRatio={2 / 3}
-                />
-              </View>
-            )}
+            keyExtractor={(item, index) =>
+              JSON.stringify([item.provider || providerValue || '', item.link || index])
+            }
+            renderItem={({ item }) => {
+              const ratio = normalizeAspectRatio(item.aspectRatio);
+              const postWidth = ratio > 1.2 ? 220 : ratio > 0.85 ? 150 : cardWidth;
+              return (
+                <View style={{ width: postWidth }}>
+                  <PostCard
+                    post={item}
+                    providerValue={providerValue}
+                    width={postWidth}
+                    aspectRatio={item.aspectRatio}
+                  />
+                </View>
+              );
+            }}
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ overflow: 'visible' }}

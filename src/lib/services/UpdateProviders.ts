@@ -1,6 +1,7 @@
 import { extensionStorage, ProviderExtension } from '../storage/extensionStorage';
 import { extensionManager } from './ExtensionManager';
 import { settingsStorage } from '../storage/ProvidersStorage';
+import { scheduleWhenIdle } from '../performance/idleWork';
 
 export interface UpdateInfo {
   provider: ProviderExtension;
@@ -188,9 +189,11 @@ class UpdateProvidersService {
     if (this.updateCheckInterval) return;
     this.updateCheckInterval = setInterval(() => {
       if (settingsStorage.isProviderAutoUpdateEnabled()) {
-        this.checkForUpdates()
-          .then(updates => this.updateProviders(updates.map(u => u.provider), { automatic: true }))
-          .catch(() => {});
+        scheduleWhenIdle(() => {
+          this.checkForUpdates()
+            .then(updates => this.updateProviders(updates.map(u => u.provider), { automatic: true }))
+            .catch(() => {});
+        });
       }
     }, this.updateCheckIntervalMs);
   }

@@ -1,4 +1,5 @@
-import { NativeModules, Platform } from 'react-native';
+import { NativeModules, Platform, ToastAndroid } from 'react-native';
+import { loadAppData } from '../../services/storage';
 import type { ByeDpiModuleSpec, WarpStatus } from './warpService';
 
 const { ByeDpiModule, WarpModule } = NativeModules as {
@@ -31,7 +32,11 @@ export const isByeDpiSupported = (): boolean => Platform.OS === 'android' && Boo
 
 export const startByeDpi = async (customArgs?: string): Promise<ByeDpiStatus> => {
   if (!isByeDpiSupported()) return { running: false };
-  return ByeDpiModule!.startByeDpi(customArgs ?? DEFAULT_BYEDPI_ARGS);
+  const args =
+    customArgs !== undefined
+      ? customArgs
+      : (await loadAppData()).settings.byeDpiArgs;
+  return ByeDpiModule!.startByeDpi(args || DEFAULT_BYEDPI_ARGS);
 };
 
 export const stopByeDpi = async (): Promise<ByeDpiStatus> => {
@@ -56,5 +61,20 @@ export const toggleByeDpi = async (enabled: boolean, args?: string): Promise<Bye
   } catch (error) {
     console.warn('[ByeDPI] toggle failed:', error);
     return { running: false };
+  }
+};
+
+export const syncByeDpiSettings = async (): Promise<void> => {
+  if (!isByeDpiSupported()) return;
+  const { settings } = await loadAppData();
+  if (settings.byeDpiEnabled) {
+    try {
+      await startByeDpi();
+    } catch (e) {
+      console.warn('[ByeDPI] Startup initialization warning:', e);
+      ToastAndroid.show('Failed to start ByeDPI.', ToastAndroid.SHORT);
+    }
+  } else {
+    await stopByeDpi();
   }
 };
