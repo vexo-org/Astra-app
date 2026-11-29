@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from '../context/AppContext';
+import { TVFocusable } from './tv';
 import { M3_TYPE, radii, spacing } from '../theme';
 
 interface SettingRowProps {
@@ -63,9 +64,9 @@ export function SettingRow({
 
   if (onPress) {
     return (
-      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}>
+      <TVFocusable accessibilityRole="button" onPress={onPress} borderRadius={8} focusBorderColor={accent.color}>
         {content}
-      </Pressable>
+      </TVFocusable>
     );
   }
   return content;

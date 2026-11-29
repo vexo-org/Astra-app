@@ -1,14 +1,16 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
-  Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  findNodeHandle,
+  UIManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -40,6 +42,8 @@ import { ProviderSettingsModal } from '../components/provider/ProviderSettingsMo
 import { useTheme } from '../context/AppContext';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import { useProviderLibrary } from '../context/ProviderLibraryContext';
+import { TVFocusable, TVFocusGuide } from '../components/tv';
+import { isTV } from '../lib/tv/constants';
 
 interface DialogState {
   title: string;
@@ -75,6 +79,22 @@ export default function ProvidersScreen() {
   const { accent, colors } = useTheme();
   const primary = accent.color;
   const { setActiveProvider: setContextActiveProvider, syncFromStorage } = useProviderLibrary();
+
+  const backButtonRef = useRef<View>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isTV) return;
+      const timers = [500, 900].map((delay) =>
+        setTimeout(() => {
+          const handle = findNodeHandle(backButtonRef.current);
+          if (handle) {
+            (UIManager.dispatchViewManagerCommand as any)(handle, 'requestTVFocus', []);
+          }
+        }, delay),
+      );
+      return () => timers.forEach(clearTimeout);
+    }, []),
+  );
 
   const [installedProviders, setInstalledProviders] = useState<ProviderExtension[]>(
     () => providersStorage.getSortedInstalledProviders(),
@@ -505,29 +525,40 @@ export default function ProvidersScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
+    <TVFocusGuide
+      autoFocus={isTV}
+      trapFocusRight={isTV}
+      trapFocusDown={isTV}
+      style={{ flex: 1 }}>
+    <View style={[styles.container, { height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Pressable
+        <TVFocusable
+          ref={backButtonRef}
           accessibilityRole="button"
           accessibilityLabel="Back"
+          hasTVPreferredFocus={isTV}
           onPress={() => router.back()}
-          style={({ pressed }) => [styles.backButton, { opacity: pressed ? 0.6 : 1 }]}>
+          borderRadius={12}
+          focusBorderColor={accent.color}
+          style={styles.backButton}>
           <MaterialCommunityIcons name="arrow-left" size={24} color={accent.color} />
-        </Pressable>
+        </TVFocusable>
         <View style={{ flex: 1 }}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Providers</Text>
           <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
             Install and test streaming sources
           </Text>
         </View>
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Refresh providers"
           onPress={handleRefresh}
-          style={({ pressed }) => [
+          borderRadius={12}
+          focusBorderColor={accent.color}
+          style={[
             styles.iconButton,
             {
-              backgroundColor: pressed ? colors.surfaceAlt : colors.surface,
+              backgroundColor: colors.surface,
               borderColor: colors.border,
             },
           ]}>
@@ -540,7 +571,7 @@ export default function ProvidersScreen() {
               color={accent.color}
             />
           )}
-        </Pressable>
+        </TVFocusable>
       </View>
 
       <View style={{ paddingBottom: 16 }}>
@@ -571,6 +602,51 @@ export default function ProvidersScreen() {
         </View>
       </View>
 
+      {isTV ? (
+        <ScrollView
+          focusable={false}
+          accessible={false}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 40 }}
+          onScroll={handleScroll}
+          scrollEventThrottle={32}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[accent.color]}
+              tintColor={accent.color}
+              progressBackgroundColor={colors.surface}
+              enabled={isAtTop || refreshing}
+            />
+          }>
+          {currentData.length === 0 ? (
+            <View style={styles.empty}>
+              <MaterialCommunityIcons
+                name="package-variant"
+                size={48}
+                color={colors.textFaint}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                No providers available
+              </Text>
+              <Text
+                style={[
+                  styles.emptyMessage,
+                  { color: colors.textMuted },
+                ]}>
+                Add or refresh a source to check for available providers
+              </Text>
+            </View>
+          ) : (
+            currentData.map((item, index) => (
+              <View key={`${item?.source?.author || 'none'}:${item?.value || index}`}>
+                {renderProviderCard({ item })}
+              </View>
+            ))
+          )}
+        </ScrollView>
+      ) : (
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: 40 }}
@@ -612,6 +688,7 @@ export default function ProvidersScreen() {
           />
         }
       />
+      )}
 
       <ProviderTestProgressDialog
         visible={providerTest !== null}
@@ -651,21 +728,25 @@ export default function ProvidersScreen() {
             </Text>
             {dialog?.title === 'Uninstall Provider' && providerToUninstall ? (
               <View style={styles.dialogActions}>
-                <Pressable
+                <TVFocusable
                   onPress={() => {
                     setProviderToUninstall(null);
                     setDialog(null);
                   }}
+                  borderRadius={12}
+                  focusBorderColor={colors.text}
                   style={[styles.dialogButton, { backgroundColor: colors.input }]}>
                   <Text style={{ color: colors.text, fontWeight: '600' }}>
                     Cancel
                   </Text>
-                </Pressable>
-                <Pressable
+                </TVFocusable>
+                <TVFocusable
                   onPress={() => {
                     confirmUninstallProvider(providerToUninstall);
                     setProviderToUninstall(null);
                   }}
+                  borderRadius={12}
+                  focusBorderColor="#F87171"
                   style={[
                     styles.dialogButton,
                     { backgroundColor: 'rgba(239, 68, 68, 0.2)' },
@@ -673,11 +754,13 @@ export default function ProvidersScreen() {
                   <Text style={{ color: '#F87171', fontWeight: '700' }}>
                     Uninstall
                   </Text>
-                </Pressable>
+                </TVFocusable>
               </View>
             ) : (
-              <Pressable
+              <TVFocusable
                 onPress={() => setDialog(null)}
+                borderRadius={12}
+                focusBorderColor={accent.color}
                 style={[
                   styles.dialogButton,
                   { backgroundColor: accent.color, marginTop: 16 },
@@ -685,12 +768,13 @@ export default function ProvidersScreen() {
                 <Text style={{ color: '#08080F', fontWeight: '700' }}>
                   OK
                 </Text>
-              </Pressable>
+              </TVFocusable>
             )}
           </View>
         </View>
       </Modal>
     </View>
+    </TVFocusGuide>
   );
 }
 

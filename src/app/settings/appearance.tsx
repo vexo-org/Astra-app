@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { isDynamicColorAvailable } from '@expo/ui/jetpack-compose';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Switch, Text, ToastAndroid, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, ToastAndroid, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
+import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
 import { M3_SEEDS } from '../../theme/seeds';
 import { setLauncherIcon } from '../../lib/launcherIcon';
@@ -40,22 +41,24 @@ export default function AppearanceSettings() {
   return (
     <AppScreen>
       <View style={styles.header}>
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          hitSlop={8}
           onPress={() => router.back()}
+          borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />
-        </Pressable>
+        </TVFocusable>
         <Text style={[M3_TYPE.headlineLargeEmphasized, { color: colors.text }]}>Appearance</Text>
       </View>
 
       <View style={[styles.card, { backgroundColor: colors.surfaceContainerHigh, borderColor: colors.border }]}>
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           disabled={!isDynamicColorAvailable}
           onPress={() => updateSettings({ accentSource: 'wallpaper' })}
+          borderRadius={12}
+          focusBorderColor={accent.color}
           style={styles.wallpaperRow}>
           <View style={[styles.wallpaperIcon, { backgroundColor: accent.soft }]}>
             <Ionicons name="color-wand" size={22} color={accent.color} />
@@ -71,7 +74,7 @@ export default function AppearanceSettings() {
           {wallpaperActive && isDynamicColorAvailable ? (
             <Ionicons name="checkmark-circle" size={22} color={accent.color} />
           ) : null}
-        </Pressable>
+        </TVFocusable>
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
@@ -86,7 +89,7 @@ export default function AppearanceSettings() {
                 settings.accentSource === 'custom' &&
                 accent.color.toLowerCase() === seed.color.toLowerCase();
               return (
-                <Pressable
+                <TVFocusable
                   key={seed.color}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
@@ -97,6 +100,8 @@ export default function AppearanceSettings() {
                       accent: seed.name.toLowerCase() as AccentName,
                     })
                   }
+                  borderRadius={20}
+                  focusBorderColor={colors.text}
                   style={[
                     styles.swatch,
                     {
@@ -110,7 +115,7 @@ export default function AppearanceSettings() {
                     size={22}
                     color={isSelected ? colors.background : '#17100F'}
                   />
-                </Pressable>
+                </TVFocusable>
               );
             })}
           </View>
@@ -128,12 +133,14 @@ export default function AppearanceSettings() {
                 {LAUNCHER_ICONS.map((icon) => {
                   const isSelected = launcherIcon === icon.id;
                   return (
-                    <Pressable
+                    <TVFocusable
                       key={icon.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
                       accessibilityLabel={`${icon.label} launcher icon`}
                       onPress={() => void chooseLauncherIcon(icon.id)}
+                      borderRadius={20}
+                      focusBorderColor={colors.text}
                       style={[
                         styles.swatch,
                         {
@@ -147,7 +154,7 @@ export default function AppearanceSettings() {
                         size={22}
                         color={isSelected ? (icon.id === 'white' ? '#211F1E' : '#17100F') : '#17100F'}
                       />
-                    </Pressable>
+                    </TVFocusable>
                   );
                 })}
               </View>
@@ -157,10 +164,12 @@ export default function AppearanceSettings() {
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-        <Pressable
+        <TVFocusable
           accessibilityRole="switch"
           accessibilityState={{ checked: settings.dynamicInfoAccent }}
           onPress={() => updateSettings({ dynamicInfoAccent: !settings.dynamicInfoAccent })}
+          borderRadius={12}
+          focusBorderColor={accent.color}
           style={styles.switchRow}>
           <View style={styles.switchText}>
             <Text style={[M3_TYPE.bodyLarge, { color: colors.text }]}>Dynamic info accent</Text>
@@ -175,7 +184,7 @@ export default function AppearanceSettings() {
             trackColor={{ false: colors.surfaceContainerHighest, true: accent.color }}
             thumbColor={settings.dynamicInfoAccent ? colors.onPrimary : colors.outline}
           />
-        </Pressable>
+        </TVFocusable>
       </View>
     </AppScreen>
   );

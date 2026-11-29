@@ -8,6 +8,7 @@ import { ProviderLibraryProvider } from '../context/ProviderLibraryContext';
 import { ProviderSandboxHost } from '../components/ProviderSandboxHost';
 import { WafWebViewDialog } from '../components/WafWebViewDialog';
 import { BottomNav } from '../components/BottomNav';
+import { isTV } from '../lib/tv/constants';
 
 function PersistentBottomNav() {
   const segments = useSegments();
@@ -57,21 +58,46 @@ function RootShell() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ProviderSandboxHost />
       <WafWebViewDialog />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-          animation: 'slide_from_right',
-        }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="details" options={{ headerShown: false }} />
-        <Stack.Screen name="search-results" options={{ headerShown: false }} />
-        <Stack.Screen name="catalog" options={{ headerShown: false }} />
-        <Stack.Screen name="local-content" options={{ headerShown: false }} />
-        <Stack.Screen name="providers" options={{ headerShown: false }} />
-        <Stack.Screen name="player" options={{ headerShown: false, animation: 'slide_from_bottom', gestureEnabled: false }} />
-      </Stack>
-      <PersistentBottomNav />
+      {isTV ? (
+        // TV: left navigation rail + content to its right (Vega parity).
+        <View style={styles.row}>
+          <PersistentBottomNav />
+          <View style={styles.content}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.background },
+                animation: 'slide_from_right',
+              }}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="details" options={{ headerShown: false }} />
+              <Stack.Screen name="search-results" options={{ headerShown: false }} />
+              <Stack.Screen name="catalog" options={{ headerShown: false }} />
+              <Stack.Screen name="local-content" options={{ headerShown: false }} />
+              <Stack.Screen name="providers" options={{ headerShown: false }} />
+              <Stack.Screen name="player" options={{ headerShown: false, animation: 'slide_from_bottom', gestureEnabled: false }} />
+            </Stack>
+          </View>
+        </View>
+      ) : (
+        <>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.background },
+              animation: 'slide_from_right',
+            }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="details" options={{ headerShown: false }} />
+            <Stack.Screen name="search-results" options={{ headerShown: false }} />
+            <Stack.Screen name="catalog" options={{ headerShown: false }} />
+            <Stack.Screen name="local-content" options={{ headerShown: false }} />
+            <Stack.Screen name="providers" options={{ headerShown: false }} />
+            <Stack.Screen name="player" options={{ headerShown: false, animation: 'slide_from_bottom', gestureEnabled: false }} />
+          </Stack>
+          <PersistentBottomNav />
+        </>
+      )}
     </>
   );
 }
@@ -79,4 +105,6 @@ function RootShell() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  row: { flex: 1, flexDirection: 'row' },
+  content: { flex: 1 },
 });

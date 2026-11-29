@@ -82,12 +82,12 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
               borderRadius: 14,
             }}>
             {installing ? (
-              <LoadingIndicator size={20} color="#FFFFFF" />
+              <LoadingIndicator size={20} color="#08080F" />
             ) : (
               <MaterialCommunityIcons
                 name="download"
                 size={18}
-                color="#FFFFFF"
+                color="#08080F"
               />
             )}
             <Text
@@ -95,7 +95,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
                 marginLeft: 8,
                 fontSize: 14,
                 fontWeight: '700',
-                color: '#FFFFFF',
+                color: '#08080F',
               }}>
               {installing ? 'Installing' : 'Install'}
             </Text>
@@ -118,12 +118,12 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
               borderRadius: 14,
             })}>
             {installing ? (
-              <LoadingIndicator size={20} color="#FFFFFF" />
+              <LoadingIndicator size={20} color="#08080F" />
             ) : (
               <MaterialCommunityIcons
                 name="download"
                 size={18}
-                color="#FFFFFF"
+                color="#08080F"
               />
             )}
             <Text
@@ -131,7 +131,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
                 marginLeft: 8,
                 fontSize: 14,
                 fontWeight: '700',
-                color: '#FFFFFF',
+                color: '#08080F',
               }}>
               {installing ? 'Installing' : 'Install'}
             </Text>
@@ -143,14 +143,16 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
 
   const actions = (
     <View style={{ flexDirection: 'row', gap: 8, padding: 12 }}>
-      <Pressable
-        ref={testButtonRef}
+      <TVFocusable
+        ref={testButtonRef as any}
         testID={`test-provider-${itemKey}`}
         accessibilityRole="button"
         accessibilityLabel={`Test ${provider.display_name}`}
         disabled={testStatus === 'testing'}
         onPress={onTest}
-        style={({ pressed }) => ({
+        borderRadius={12}
+        focusBorderColor={primary}
+        style={{
           height: 40,
           flex: 1,
           flexDirection: 'row',
@@ -158,9 +160,8 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           justifyContent: 'center',
           paddingHorizontal: 6,
           backgroundColor: 'rgba(255, 255, 255, 0.08)',
-          opacity: pressed ? 0.8 : 1,
           borderRadius: 12,
-        })}>
+        }}>
         {testStatus === 'testing' ? (
           <LoadingIndicator size={20} color={primary} />
         ) : (
@@ -176,15 +177,17 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           }}>
           {testStatus === 'testing' ? 'Testing' : 'Test'}
         </Text>
-      </Pressable>
+      </TVFocusable>
 
       {hasSettings && onOpenSettings && (
-        <Pressable
+        <TVFocusable
           testID={`settings-provider-${itemKey}`}
           accessibilityRole="button"
           accessibilityLabel={`Settings for ${provider.display_name}`}
           onPress={onOpenSettings}
-          style={({ pressed }) => ({
+          borderRadius={12}
+          focusBorderColor={primary}
+          style={{
             height: 40,
             flex: 1,
             flexDirection: 'row',
@@ -192,9 +195,8 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
             justifyContent: 'center',
             paddingHorizontal: 6,
             backgroundColor: 'rgba(255, 255, 255, 0.08)',
-            opacity: pressed ? 0.8 : 1,
             borderRadius: 12,
-          })}>
+          }}>
           <MaterialCommunityIcons name="cog-outline" size={16} color="#E5E7EB" />
           <Text
             numberOfLines={1}
@@ -206,15 +208,17 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
             }}>
             Settings
           </Text>
-        </Pressable>
+        </TVFocusable>
       )}
 
-      <Pressable
+      <TVFocusable
         testID={`uninstall-provider-${itemKey}`}
         accessibilityRole="button"
         accessibilityLabel={`Uninstall ${provider.display_name}`}
         onPress={onUninstall}
-        style={({ pressed }) => ({
+        borderRadius={12}
+        focusBorderColor="#F87171"
+        style={{
           height: 40,
           flex: 1,
           flexDirection: 'row',
@@ -222,9 +226,8 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           justifyContent: 'center',
           paddingHorizontal: 6,
           backgroundColor: 'rgba(239, 68, 68, 0.16)',
-          opacity: pressed ? 0.8 : 1,
           borderRadius: 12,
-        })}>
+        }}>
         <MaterialCommunityIcons name="trash-can-outline" size={16} color="#F87171" />
         <Text
           numberOfLines={1}
@@ -236,7 +239,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           }}>
           Uninstall
         </Text>
-      </Pressable>
+      </TVFocusable>
     </View>
   );
 

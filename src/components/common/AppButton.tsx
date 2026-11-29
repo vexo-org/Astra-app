@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import React, { forwardRef } from 'react';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useTheme } from '../../context/AppContext';
+import { TVFocusable } from '../tv';
 import { M3_TYPE, radii } from '../../theme';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -14,18 +16,20 @@ interface AppButtonProps {
   variant?: Variant;
   disabled?: boolean;
   compact?: boolean;
+  hasTVPreferredFocus?: boolean;
   style?: ViewStyle;
 }
 
-export function AppButton({
+export const AppButton = forwardRef<View, AppButtonProps>(function AppButton({
   label,
   onPress,
   icon,
   variant = 'primary',
   disabled,
   compact,
+  hasTVPreferredFocus,
   style,
-}: AppButtonProps) {
+}, ref) {
   const { colors, accent, isDark } = useTheme();
   let foreground = isDark ? '#08080F' : '#FFFFFF';
   if (variant === 'secondary') foreground = colors.text;
@@ -48,15 +52,19 @@ export function AppButton({
 
   if (variant === 'primary') {
     return (
-      <Pressable
+      <TVFocusable
+        ref={ref}
         accessibilityRole="button"
         accessibilityLabel={label}
         disabled={disabled}
+        hasTVPreferredFocus={hasTVPreferredFocus}
         onPress={press}
-        style={({ pressed }) => [
+        borderRadius={radii.pill}
+        focusBorderColor={accent.color}
+        style={[
           styles.base,
           compact && styles.compact,
-          { opacity: disabled ? 0.5 : pressed ? 0.86 : 1 },
+          { opacity: disabled ? 0.5 : 1 },
           style,
         ]}>
         <LinearGradient
@@ -66,7 +74,7 @@ export function AppButton({
           style={[styles.gradient, compact && styles.compact, style]}>
           {content}
         </LinearGradient>
-      </Pressable>
+      </TVFocusable>
     );
   }
 
@@ -75,23 +83,27 @@ export function AppButton({
   if (variant === 'ghost') backgroundColor = 'transparent';
 
   return (
-    <Pressable
+    <TVFocusable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
+      hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={press}
-      style={({ pressed }) => [
+      borderRadius={radii.pill}
+      focusBorderColor={variant === 'danger' ? colors.danger : accent.color}
+      style={[
         styles.base,
         compact && styles.compact,
         variant === 'ghost' && styles.ghost,
         variant === 'secondary' && { borderWidth: 1, borderColor: colors.border },
-        { backgroundColor, opacity: disabled ? 0.5 : pressed ? 0.86 : 1 },
+        { backgroundColor, opacity: disabled ? 0.5 : 1 },
         style,
       ]}>
       {content}
-    </Pressable>
+    </TVFocusable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   base: {

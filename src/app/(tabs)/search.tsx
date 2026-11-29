@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Keyboard,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
+import { TVFocusable } from '../../components/tv';
 import { searchOMDB } from '../../lib/services/omdb';
 import type { OMDBResult } from '../../lib/services/omdb';
 import { fetchIMDbSuggestions, type IMDbSuggestion } from '../../lib/services/imdbSuggestions';
@@ -192,11 +192,13 @@ export default function SearchScreen() {
 
   const renderSearchResult = useCallback(
     ({ item }: { item: OMDBResult }) => (
-      <Pressable
+      <TVFocusable
         key={item.imdbID}
         accessibilityRole="button"
         accessibilityLabel={`Search result: ${item.Title}`}
         onPress={() => handleResultPress(item.Title)}
+        borderRadius={14}
+        focusBorderColor={accent.color}
         style={styles.resultItem}>
         <View style={[styles.resultRow, { backgroundColor: colors.surfaceContainerLow }]}>
           <View style={[styles.resultIcon, { backgroundColor: accent.soft }]}>
@@ -220,18 +222,20 @@ export default function SearchScreen() {
             color={colors.textMuted}
           />
         </View>
-      </Pressable>
+      </TVFocusable>
     ),
     [colors, accent, handleResultPress],
   );
 
   const renderSuggestion = useCallback(
     ({ item }: { item: IMDbSuggestion }) => (
-      <Pressable
+      <TVFocusable
         key={item.title}
         accessibilityRole="button"
         accessibilityLabel={`Search suggestion ${item.title}`}
         onPress={() => handleSelectSuggestion(item.title)}
+        borderRadius={14}
+        focusBorderColor={accent.color}
         style={[styles.suggestionItem, { backgroundColor: colors.surfaceContainerLow }]}>
         <MaterialCommunityIcons
           name={item.type === 'tv' ? 'television' : 'filmstrip'}
@@ -241,47 +245,47 @@ export default function SearchScreen() {
         <Text style={[styles.suggestionText, { color: colors.text }]} numberOfLines={1}>
           {item.title}
         </Text>
-        <Pressable
+        <TVFocusable
           onPress={() => handleFillSuggestion(item.title)}
-          hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={`Edit search with ${item.title}`}
-          style={({ pressed }) => [
-            styles.suggestionFill,
-            { backgroundColor: pressed ? colors.surfaceContainerHighest : 'transparent' },
-          ]}>
+          borderRadius={8}
+          focusBorderColor={accent.color}
+          style={styles.suggestionFill}>
           <MaterialCommunityIcons
             name="arrow-top-left"
             size={20}
             color={colors.textMuted}
           />
-        </Pressable>
-      </Pressable>
+        </TVFocusable>
+      </TVFocusable>
     ),
     [colors, accent, handleSelectSuggestion, handleFillSuggestion],
   );
 
   const renderHistoryItem = useCallback(
     ({ item }: { item: string }) => (
-      <Pressable
+      <TVFocusable
         key={item}
         accessibilityRole="button"
         accessibilityLabel={`Search ${item} from history`}
         onPress={() => handleSearch(item)}
+        borderRadius={14}
+        focusBorderColor={accent.color}
         style={[styles.historyItem, { backgroundColor: colors.surfaceContainerLow }]}>
         <MaterialCommunityIcons name="history" size={22} color={colors.textMuted} />
         <Text style={[styles.historyText, { color: colors.text }]} numberOfLines={1}>
           {item}
         </Text>
-        <Pressable
+        <TVFocusable
           onPress={() => removeHistoryItem(item)}
-          hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={`Remove ${item} from recent searches`}
+          borderRadius={8}
           style={styles.historyRemove}>
           <MaterialCommunityIcons name="close" size={20} color={colors.textMuted} />
-        </Pressable>
-      </Pressable>
+        </TVFocusable>
+      </TVFocusable>
     ),
     [colors, removeHistoryItem, handleSearch],
   );
@@ -307,13 +311,15 @@ export default function SearchScreen() {
             style={[styles.input, { color: colors.text }]}
           />
           {query.length > 0 ? (
-            <Pressable
+            <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="Clear search"
               onPress={handleClear}
+              borderRadius={8}
+              focusBorderColor={accent.color}
               style={styles.clearBtn}>
               <Ionicons name="close" size={20} color={colors.textMuted} />
-            </Pressable>
+            </TVFocusable>
           ) : null}
         </View>
         {searchError && (
@@ -354,15 +360,17 @@ export default function SearchScreen() {
               <Text style={[styles.historyTitle, { color: accent.color }]}>
                 Recent Searches
               </Text>
-              <Pressable
+              <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel="Clear search history"
                 onPress={clearHistory}
+                borderRadius={8}
+                focusBorderColor={accent.color}
                 style={styles.clearHistoryBtn}>
                 <Text style={[styles.clearText, { color: accent.color }]}>
                   Clear all
                 </Text>
-              </Pressable>
+              </TVFocusable>
             </View>
             <FlatList
               data={searchHistory}

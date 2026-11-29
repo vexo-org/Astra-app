@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TVFocusable } from './tv';
 import { useApp, useTheme } from '../context/AppContext';
 import PostCard from './provider/PostCard';
 import { radii, spacing } from '../theme';
@@ -151,10 +152,11 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
               ? Math.min(100, Math.max(0, (item.positionSeconds / item.durationSeconds) * 100))
               : 0;
           return (
-            <TouchableOpacity
+            <TVFocusable
               onPress={() => handlePress(item)}
               onLongPress={() => handleLongPress(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              borderRadius={12}
+              focusBorderColor={accent.color}
               style={styles.cardContainer}>
               <PostCard
                 post={item}
@@ -173,7 +175,7 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
                   ]}
                 />
               </View>
-            </TouchableOpacity>
+            </TVFocusable>
           );
         }}
       />

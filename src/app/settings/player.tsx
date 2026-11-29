@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { OptionChipRow } from '../../components/OptionChipRow';
 import { SettingsSliderRow } from '../../components/SettingsSliderRow';
+import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, spacing } from '../../theme';
 
 const controlStyles = ['Default', 'Minimal', 'Compact'];
@@ -32,14 +33,14 @@ export default function PlayerSettings() {
   return (
     <AppScreen>
       <View style={styles.header}>
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          hitSlop={8}
           onPress={() => router.back()}
+          borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />
-        </Pressable>
+        </TVFocusable>
         <Text style={[M3_TYPE.headlineLargeEmphasized, { color: colors.text }]}>Player settings</Text>
       </View>
       <Text style={[M3_TYPE.bodyLarge, { color: colors.textMuted, marginBottom: spacing.xl }]}>
@@ -170,15 +171,17 @@ export default function PlayerSettings() {
             {subtitleColors.map((color) => {
               const active = settings.subtitleTextColor.toLowerCase() === color.toLowerCase();
               return (
-                <Pressable
+                <TVFocusable
                   key={color}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={`Subtitle color ${color}`}
                   onPress={() => updateSettings({ subtitleTextColor: color })}
+                  borderRadius={16}
+                  focusBorderColor={colors.text}
                   style={[styles.dot, { backgroundColor: color, borderColor: active ? colors.text : 'transparent' }]}>
                   {active ? <Ionicons name="checkmark" size={14} color={color === '#FFFFFF' ? '#08080F' : '#FFFFFF'} /> : null}
-                </Pressable>
+                </TVFocusable>
               );
             })}
           </View>

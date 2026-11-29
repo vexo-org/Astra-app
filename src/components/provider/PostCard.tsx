@@ -3,10 +3,11 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { memo, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
 import type { Post } from '../../lib/providers/types';
 import { radii, spacing } from '../../theme';
+import { TVFocusable } from '../tv';
 
 interface PostCardProps {
   post: Post;
@@ -153,14 +154,16 @@ const PostCard = memo(function PostCard({
   }
 
   return (
-    <Pressable
+    <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={`Open ${post.title}`}
       onPress={openDetails}
       onLongPress={onLongPress}
-      style={({ pressed }) => [{ width, opacity: pressed ? 0.84 : 1 }]}>
+      borderRadius={12}
+      focusBorderColor={accent.color}
+      style={{ width }}>
       {content}
-    </Pressable>
+    </TVFocusable>
   );
 });
 

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/AppContext';
+import { TVFocusable } from './tv';
 import type { MediaItem } from '../types';
 import { spacing } from '../theme';
 import { MediaCard } from './common/MediaCard';
@@ -28,12 +29,12 @@ export function ContentRow({ title, subtitle, items, actionLabel, onAction, card
           ) : null}
         </View>
         {actionLabel && onAction ? (
-          <Pressable accessibilityRole="button" onPress={onAction} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+          <TVFocusable accessibilityRole="button" onPress={onAction} borderRadius={8} focusBorderColor={accent.color}>
             <View style={styles.action}>
               <Text style={[styles.actionText, { color: accent.color }]}>{actionLabel}</Text>
               <Ionicons name="chevron-forward" size={16} color={accent.color} />
             </View>
-          </Pressable>
+          </TVFocusable>
         ) : null}
       </View>
       <FlatList

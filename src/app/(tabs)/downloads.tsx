@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { File } from 'expo-file-system';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { AppButton } from '../../components/common/AppButton';
 import { ProgressBar } from '../../components/common/ProgressBar';
 import { DownloadSheet } from '../../components/DownloadSheet';
+import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
 import type { DownloadRecord, DownloadStatus } from '../../types';
 import { formatBytes, formatRelativeTime } from '../../utils';
@@ -150,18 +151,18 @@ export default function DownloadsScreen() {
         {selectionMode ? (
           <View style={[styles.selectionToolbar, { backgroundColor: colors.surfaceContainerHigh, borderBottomColor: colors.border }]}>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="close" size={26} color={colors.text} />
-              </Pressable>
+              </TVFocusable>
               <Text style={[styles.selectionTitle, { color: colors.text }]}>{selectedIds.size} selected</Text>
             </View>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+              </TVFocusable>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.text} />
-              </Pressable>
+              </TVFocusable>
             </View>
           </View>
         ) : null}
@@ -183,14 +184,15 @@ export default function DownloadsScreen() {
                 </Text>
                   <View style={styles.row}>
                     {hasCards ? (
-                      <Pressable
+                      <TVFocusable
                         accessibilityRole="button"
                         accessibilityLabel="Select items"
                         onPress={() => setSelectionMode(true)}
+                        borderRadius={12}
                         style={[styles.selectBtn, { backgroundColor: colors.surfaceContainerHigh }]}>
                         <Ionicons name="checkbox-outline" size={18} color={accent.color} />
                         <Text style={[styles.selectBtnText, { color: accent.color }]}>Select</Text>
-                      </Pressable>
+                      </TVFocusable>
                     ) : null}
                   </View>
                 </View>
@@ -227,9 +229,8 @@ export default function DownloadsScreen() {
           renderItem={({ item }) => {
             const selected = selectedIds.has(item.id);
             return (
-              <Pressable
+              <TVFocusable
                 style={{ width: itemWidth }}
-                delayLongPress={350}
                 onLongPress={() => {
                   setSelectionMode(true);
                   toggleSelection(item.id);
@@ -237,7 +238,9 @@ export default function DownloadsScreen() {
                 onPress={() => {
                   if (selectionMode) toggleSelection(item.id);
                   else void openDownload(item);
-                }}>
+                }}
+                borderRadius={radii.lg}
+                focusBorderColor={accent.color}>
                 <View
                   style={[
                     styles.poster,
@@ -271,7 +274,7 @@ export default function DownloadsScreen() {
                 <Text style={[M3_TYPE.labelSmall, styles.cardSubtitle, { color: selected ? colors.onPrimaryContainer : colors.textMuted }]} numberOfLines={1}>
                   {formatRelativeTime(item.updatedAt)}
                 </Text>
-              </Pressable>
+              </TVFocusable>
             );
           }}
         />
@@ -281,19 +284,21 @@ export default function DownloadsScreen() {
         <View style={[styles.bottomBarWrap, { bottom: 24 }]}>
           <View style={[styles.bottomBar, { backgroundColor: colors.surfaceContainerHighest, borderColor: colors.border }]}>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.textMuted} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+              </TVFocusable>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
-              </Pressable>
+              </TVFocusable>
               <Text style={[styles.bottomCount, { color: colors.textMuted }]}>{selectedIds.size} selected</Text>
             </View>
-            <Pressable
+            <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="Remove selected items"
               disabled={selectedIds.size === 0}
               onPress={removeSelected}
+              borderRadius={12}
+              focusBorderColor={colors.danger}
               style={[
                 styles.removeBtn,
                 {
@@ -303,7 +308,7 @@ export default function DownloadsScreen() {
               ]}>
               <Ionicons name="trash-outline" size={20} color={selectedIds.size > 0 ? '#08080F' : colors.textMuted} />
               <Text style={[styles.removeText, { color: selectedIds.size > 0 ? '#08080F' : colors.textMuted }]}>Remove</Text>
-            </Pressable>
+            </TVFocusable>
           </View>
         </View>
       ) : null}
@@ -327,14 +332,16 @@ function ActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      borderRadius={10}
+      focusBorderColor={color}
       style={[styles.actionBtn, { backgroundColor: background ?? 'transparent', borderWidth: background ? 0 : 1, borderColor: 'rgba(255,255,255,0.12)' }]}>
       <Ionicons name={icon} size={16} color={color} />
       <Text style={[M3_TYPE.labelLarge, { color }]}>{label}</Text>
-    </Pressable>
+    </TVFocusable>
   );
 }
 

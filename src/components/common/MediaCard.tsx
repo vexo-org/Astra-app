@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
+import { TVFocusable } from '../tv';
 import type { MediaItem } from '../../types';
 import { radii, spacing } from '../../theme';
 import { formatDuration } from '../../utils';
@@ -27,12 +28,14 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
     : 0;
 
   return (
-    <Pressable
+    <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={`Open ${item.title}`}
       onPress={() => router.push({ pathname: '/details', params: { id: item.id } })}
       onLongPress={onLongPress}
-      style={({ pressed }) => [{ width, opacity: pressed ? 0.82 : 1 }]}>
+      borderRadius={radii.lg}
+      focusBorderColor={accent.color}
+      style={[{ width }]}>
       <View
         style={[
           styles.poster,
@@ -82,7 +85,7 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
       <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
         {[item.year, item.genres?.[0]].filter(Boolean).join(' · ') || (item.source.type === 'local' ? 'Local file' : 'Stream')}
       </Text>
-    </Pressable>
+    </TVFocusable>
   );
 }
 

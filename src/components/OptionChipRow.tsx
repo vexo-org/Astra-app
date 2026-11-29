@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/AppContext';
+import { TVFocusable } from './tv';
 import { M3_TYPE, radii, spacing } from '../theme';
 
 interface OptionChipRowProps<T extends string | number> {
@@ -27,12 +28,14 @@ export function OptionChipRow<T extends string | number>({
         {options.map((option) => {
           const active = option === value;
           return (
-            <Pressable
+            <TVFocusable
               key={String(option)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={accessibilityLabel ? accessibilityLabel(option) : `${option}`}
               onPress={() => onChange(option)}
+              borderRadius={radii.pill}
+              focusBorderColor={accent.color}
               style={[
                 styles.chip,
                 {
@@ -43,7 +46,7 @@ export function OptionChipRow<T extends string | number>({
               <Text style={[M3_TYPE.labelLarge, { color: active ? accent.color : colors.textMuted }]}>
                 {format ? format(option) : String(option)}
               </Text>
-            </Pressable>
+            </TVFocusable>
           );
         })}
       </View>

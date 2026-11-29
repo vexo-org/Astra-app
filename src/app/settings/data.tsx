@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { AppButton } from '../../components/common/AppButton';
@@ -9,6 +9,7 @@ import { SettingsGroup } from '../../components/SettingsGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { ProviderSheet } from '../../components/ProviderSheet';
 import { BackupSheet } from '../../components/BackupSheet';
+import { TVFocusable } from '../../components/tv';
 import { SyncSheet } from '../../components/SyncSheet';
 import { M3_TYPE, spacing } from '../../theme';
 
@@ -45,14 +46,14 @@ export default function DataSettings() {
   return (
     <AppScreen>
       <View style={styles.header}>
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          hitSlop={8}
           onPress={() => router.back()}
+          borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />
-        </Pressable>
+        </TVFocusable>
         <Text style={[M3_TYPE.headlineLargeEmphasized, { color: colors.text }]}>Data management</Text>
       </View>
       <Text style={[M3_TYPE.bodyLarge, { color: colors.textMuted, marginBottom: spacing.xl }]}>
@@ -85,7 +86,7 @@ export default function DataSettings() {
                 trackColor={{ false: colors.borderStrong, true: accent.soft }}
                 thumbColor={provider.enabled ? accent.color : colors.textFaint}
               />
-              <Pressable
+              <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel={`Delete ${provider.name}`}
                 onPress={() =>
@@ -94,9 +95,11 @@ export default function DataSettings() {
                     { text: 'Delete', style: 'destructive', onPress: () => removeProvider(provider.id) },
                   ])
                 }
+                borderRadius={10}
+                focusBorderColor={colors.danger}
                 style={styles.deleteButton}>
                 <Ionicons name="trash-outline" size={19} color={colors.textMuted} />
-              </Pressable>
+              </TVFocusable>
             </View>
           ))
         )}

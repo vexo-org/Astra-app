@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { memo, useMemo } from 'react';
 import {
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -10,7 +9,8 @@ import {
 } from 'react-native';
 import { useTheme } from '../../context/AppContext';
 import type { Post } from '../../lib/providers/types';
-import { spacing } from '../../theme';
+import { radii, spacing } from '../../theme';
+import { TVFocusable, TVFocusGuide } from '../tv';
 import PostCard from './PostCard';
 import { SkeletonLoader } from '../ui/SkeletonLoader';
 
@@ -70,11 +70,12 @@ export const ProviderPostRow = memo(function ProviderPostRow({
           </Text>
         </View>
         {onAction && (displayPosts.length > 0 || showEmpty) ? (
-          <Pressable
+          <TVFocusable
             accessibilityRole="button"
             accessibilityLabel={`${actionLabel} ${title}`}
             onPress={onAction}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            borderRadius={radii.pill}
+            focusBorderColor={accent.color}>
             <View
               style={[
                 styles.action,
@@ -85,7 +86,7 @@ export const ProviderPostRow = memo(function ProviderPostRow({
               </Text>
               <Ionicons name="chevron-forward" size={18} color={accent.color} />
             </View>
-          </Pressable>
+          </TVFocusable>
         ) : null}
       </View>
 
@@ -124,23 +125,26 @@ export const ProviderPostRow = memo(function ProviderPostRow({
           </Text>
         </View>
       ) : (
-        <FlatList
-          data={displayPosts}
-          keyExtractor={(item, index) => `${item.link || item.title}_${index}`}
-          renderItem={({ item }) => (
-            <View style={{ width: cardWidth }}>
-              <PostCard
-                post={item}
-                providerValue={providerValue}
-                width={cardWidth}
-                aspectRatio={2 / 3}
-              />
-            </View>
-          )}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 14, paddingHorizontal: 20, paddingTop: 12 }}
-        />
+        <TVFocusGuide autoFocus={false} style={{ overflow: 'visible' }}>
+          <FlatList
+            data={displayPosts}
+            keyExtractor={(item, index) => `${item.link || item.title}_${index}`}
+            renderItem={({ item }) => (
+              <View style={{ width: cardWidth }}>
+                <PostCard
+                  post={item}
+                  providerValue={providerValue}
+                  width={cardWidth}
+                  aspectRatio={2 / 3}
+                />
+              </View>
+            )}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ overflow: 'visible' }}
+            contentContainerStyle={{ gap: 14, paddingHorizontal: 20, paddingTop: 12, overflow: 'visible' }}
+          />
+        </TVFocusGuide>
       )}
     </View>
   );

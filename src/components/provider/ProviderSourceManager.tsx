@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, Modal, Text, View } from 'react-native';
 import {
   extensionStorage,
   ProviderSource,
@@ -12,6 +12,7 @@ import {
 } from '../../lib/storage/sourceTokenStorage';
 import { AddSourceModal } from './AddSourceModal';
 import { SourcePickerModal } from './SourcePickerModal';
+import { TVFocusable } from '../tv';
 import { useTheme } from '../../context/AppContext';
 
 const RAW_GITHUB_PREFIX = 'https://raw.githubusercontent.com/';
@@ -145,21 +146,22 @@ const ProviderSourceManager = ({
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <Pressable
+          <TVFocusable
             accessibilityRole="button"
             accessibilityLabel="Select provider source"
             onPress={() => setShowSourcePicker(true)}
-            style={({ pressed }) => ({
+            borderRadius={16}
+            focusBorderColor={primary}
+            style={{
               height: 56,
               flexDirection: 'row',
               alignItems: 'center',
               paddingHorizontal: 14,
               backgroundColor: colors.surfaceContainerHigh,
               borderColor: colors.border,
-              opacity: pressed ? 0.9 : 1,
               borderRadius: 16,
               borderWidth: 1,
-            })}>
+            }}>
             <View
               style={{
                 height: 36,
@@ -194,26 +196,27 @@ const ProviderSourceManager = ({
               </Text>
             </View>
             <MaterialIcons name="expand-more" size={22} color={colors.textMuted} />
-          </Pressable>
+          </TVFocusable>
         </View>
 
-        <Pressable
+        <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Add provider source"
           onPress={() => setShowAddDialog(true)}
-          style={({ pressed }) => ({
+          borderRadius={16}
+          focusBorderColor={primary}
+          style={{
             height: 56,
             width: 56,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.surfaceContainerHigh,
             borderColor: colors.border,
-            opacity: pressed ? 0.9 : 1,
             borderRadius: 16,
             borderWidth: 1,
-          })}>
+          }}>
           <MaterialCommunityIcons name="plus" size={24} color={primary} />
-        </Pressable>
+        </TVFocusable>
       </View>
 
       <SourcePickerModal
@@ -276,8 +279,10 @@ const ProviderSourceManager = ({
               Installed providers from it will also be removed.
             </Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable
+              <TVFocusable
                 onPress={() => setSourceToRemove(undefined)}
+                borderRadius={12}
+                focusBorderColor="#FFFFFF"
                 style={{
                   height: 40,
                   flex: 1,
@@ -294,9 +299,11 @@ const ProviderSourceManager = ({
                   }}>
                   Cancel
                 </Text>
-              </Pressable>
-              <Pressable
+              </TVFocusable>
+              <TVFocusable
                 onPress={confirmRemoveSource}
+                borderRadius={12}
+                focusBorderColor="#F87171"
                 style={{
                   height: 40,
                   flex: 1,
@@ -313,7 +320,7 @@ const ProviderSourceManager = ({
                   }}>
                   Remove
                 </Text>
-              </Pressable>
+              </TVFocusable>
             </View>
           </View>
         </View>

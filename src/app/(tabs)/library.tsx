@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { MediaCard } from '../../components/common/MediaCard';
 import { CollectionDialog } from '../../components/CollectionDialog';
+import { TVFocusable } from '../../components/tv';
 import type { Collection, MediaKind } from '../../types';
 import { radii, spacing } from '../../theme';
 
@@ -130,18 +131,18 @@ export default function LibraryScreen() {
         {selectionMode ? (
           <View style={[styles.selectionToolbar, { backgroundColor: colors.surfaceContainerHigh, borderBottomColor: colors.border }]}>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="close" size={26} color={colors.text} />
-              </Pressable>
+              </TVFocusable>
               <Text style={[styles.selectionTitle, { color: colors.text }]}>{selectedIds.size} selected</Text>
             </View>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+              </TVFocusable>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.text} />
-              </Pressable>
+              </TVFocusable>
             </View>
           </View>
         ) : (
@@ -151,31 +152,34 @@ export default function LibraryScreen() {
             </Text>
             <View style={styles.row}>
               {activeCollection ? (
-                <Pressable
+                <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel={`Edit ${activeCollection.name}`}
                   onPress={() => openEditCollection(activeCollection)}
+                  borderRadius={12}
                   style={[styles.headerIconBtn, { backgroundColor: colors.surfaceContainerHigh }]}>
                   <Ionicons name="create-outline" size={18} color={accent.color} />
-                </Pressable>
+                </TVFocusable>
               ) : null}
               {items.length > 0 ? (
-                <Pressable
+                <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel="Select items"
                   onPress={() => setSelectionMode(true)}
+                  borderRadius={12}
                   style={[styles.selectBtn, { backgroundColor: colors.surfaceContainerHigh }]}>
                   <Ionicons name="checkbox-outline" size={18} color={accent.color} />
                   <Text style={[styles.selectBtnText, { color: accent.color }]}>Select</Text>
-                </Pressable>
+                </TVFocusable>
               ) : null}
-              <Pressable
+              <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel="Import local content"
                 onPress={() => router.push('/local-content')}
+                borderRadius={12}
                 style={[styles.headerIconBtn, { backgroundColor: accent.soft }]}>
                 <Ionicons name="folder-open-outline" size={20} color={accent.color} />
-              </Pressable>
+              </TVFocusable>
             </View>
           </View>
         )}
@@ -186,7 +190,7 @@ export default function LibraryScreen() {
               const selected = filter === chip.key;
               const isCategory = chip.key !== 'all' && chip.key !== 'watchlist' && !['movie', 'series', 'video'].includes(chip.key);
               return (
-                <Pressable
+                <TVFocusable
                   key={chip.key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
@@ -199,6 +203,8 @@ export default function LibraryScreen() {
                     const collection = data.collections.find((entry) => entry.id === chip.key);
                     if (collection) openEditCollection(collection);
                   } : undefined}
+                  borderRadius={16}
+                  focusBorderColor={accent.color}
                   style={[
                     styles.chip,
                     {
@@ -217,17 +223,19 @@ export default function LibraryScreen() {
                   <Text style={[styles.chipCount, { color: selected ? accent.color : colors.textMuted, opacity: selected ? 0.8 : 1 }]}>
                     {chip.count}
                   </Text>
-                </Pressable>
+                </TVFocusable>
               );
             })}
-            <Pressable
+            <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="New category"
               onPress={openNewCollection}
+              borderRadius={16}
+              focusBorderColor={accent.color}
               style={[styles.chip, styles.newChip, { borderColor: colors.border }]}>
               <Ionicons name="add" size={18} color={accent.color} />
               <Text style={[styles.chipText, { color: accent.color }]}>New</Text>
-            </Pressable>
+            </TVFocusable>
           </ScrollView>
         )}
 
@@ -272,19 +280,21 @@ export default function LibraryScreen() {
         <View style={[styles.bottomBarWrap, { bottom: 24 }]}>
           <View style={[styles.bottomBar, { backgroundColor: colors.surfaceContainerHighest, borderColor: colors.border }]}>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} style={styles.iconBtn}>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Select all" onPress={selectAll} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="checkbox-outline" size={24} color={isAllSelected ? accent.color : colors.textMuted} />
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} style={styles.iconBtn}>
+              </TVFocusable>
+              <TVFocusable accessibilityRole="button" accessibilityLabel="Invert selection" onPress={invertSelection} borderRadius={12} style={styles.iconBtn}>
                 <Ionicons name="swap-horizontal-outline" size={24} color={colors.textMuted} />
-              </Pressable>
+              </TVFocusable>
               <Text style={[styles.bottomCount, { color: colors.textMuted }]}>{selectedIds.size} selected</Text>
             </View>
-            <Pressable
+            <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="Remove selected items"
               disabled={selectedIds.size === 0}
               onPress={confirmDelete}
+              borderRadius={12}
+              focusBorderColor={colors.danger}
               style={[
                 styles.removeBtn,
                 {
@@ -294,7 +304,7 @@ export default function LibraryScreen() {
               ]}>
               <Ionicons name="trash-outline" size={20} color={selectedIds.size > 0 ? '#08080F' : colors.textMuted} />
               <Text style={[styles.removeText, { color: selectedIds.size > 0 ? '#08080F' : colors.textMuted }]}>Remove</Text>
-            </Pressable>
+            </TVFocusable>
           </View>
         </View>
       ) : null}

@@ -6,6 +6,7 @@ import { useApp, useTheme } from '../context/AppContext';
 import type { MediaItem } from '../types';
 import { radii, spacing } from '../theme';
 import { AppButton } from './common/AppButton';
+import { TVFocusable } from './tv';
 import { formatDuration } from '../utils';
 
 interface HeroCarouselProps {
@@ -36,12 +37,15 @@ export function HeroCarousel({ items }: HeroCarouselProps) {
     return (
       <View style={{ width: cardWidth, height: cardHeight }}>
         <View style={[styles.card, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-          <Pressable
+          <TVFocusable
             accessibilityRole="button"
             accessibilityLabel={`Open ${item.title}`}
             onPress={openDetails}
-            style={StyleSheet.absoluteFill}
-          />
+            borderRadius={radii.xl}
+            focusBorderColor={accent.color}
+            style={StyleSheet.absoluteFill}>
+            <View style={StyleSheet.absoluteFill} pointerEvents="none" />
+          </TVFocusable>
 
           {image ? (
             <Image source={{ uri: image }} style={styles.image} resizeMode="cover" pointerEvents="none" />

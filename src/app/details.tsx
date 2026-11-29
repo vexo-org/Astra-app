@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { TVFocusable, TVFocusGuide } from '../components/tv';
 import { AppButton } from '../components/common/AppButton';
 import { AppHeader } from '../components/common/AppHeader';
 import { AppScreen } from '../components/common/AppScreen';
@@ -50,24 +50,25 @@ function InfoAction({
 }) {
   const { accent } = useTheme();
   return (
-    <Pressable
+    <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({
+      borderRadius={12}
+      focusBorderColor={accent.color}
+      style={{
         alignItems: 'center',
         flex: 1,
         justifyContent: 'flex-start',
         minHeight: 76,
         paddingHorizontal: 4,
         paddingVertical: 8,
-        opacity: pressed ? 0.6 : 1,
-      })}>
+      }}>
       <Ionicons name={icon} size={30} color={accent.color} />
       <Text style={{ color: '#C4C4C4', fontFamily: 'Inter_700Bold', fontSize: 12, marginTop: 9, textAlign: 'center' }} numberOfLines={2}>
         {label}
       </Text>
-    </Pressable>
+    </TVFocusable>
   );
 }
 
@@ -417,11 +418,11 @@ export default function DetailsScreen() {
               locations={[0, 0.5, 1]}
               style={{ height: 340, left: 0, position: 'absolute', right: 0, top: 0 }}
             />
-            <Pressable
+            <TVFocusable
               accessibilityRole="button"
               accessibilityLabel="Go back"
               onPress={() => router.back()}
-              hitSlop={8}
+              borderRadius={22}
               style={{
                 alignItems: 'center',
                 height: 44,
@@ -432,7 +433,7 @@ export default function DetailsScreen() {
                 width: 44,
               }}>
               <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
-            </Pressable>
+            </TVFocusable>
             <View style={{ gap: 14, paddingHorizontal: 20, paddingTop: 22 }}>
               <SkeletonLoader show height={38} width={190} marginVertical={0} />
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -472,6 +473,7 @@ export default function DetailsScreen() {
           </EmptyState>
         ) : (
           <Animated.View entering={FadeIn.duration(320)} style={{ flex: 1 }}>
+            <TVFocusGuide autoFocus trapFocusDown trapFocusRight style={{ flex: 1 }}>
             <View
               pointerEvents="none"
               style={{
@@ -538,11 +540,11 @@ export default function DetailsScreen() {
                     </View>
                   </View>
                 ) : null}
-                <Pressable
+                <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
                   onPress={() => router.back()}
-                  hitSlop={8}
+                  borderRadius={22}
                   style={{
                     alignItems: 'center',
                     height: 44,
@@ -553,7 +555,7 @@ export default function DetailsScreen() {
                     width: 44,
                   }}>
                   <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
-                </Pressable>
+                </TVFocusable>
               </View>
 
             <View style={{ backgroundColor: '#000000', paddingHorizontal: 20 }}>
@@ -742,8 +744,10 @@ export default function DetailsScreen() {
 
             {cwEntry ? (
               <View style={{ backgroundColor: '#000000', paddingHorizontal: 20 }}>
-                <Pressable
+                <TVFocusable
                   onPress={playResume}
+                  borderRadius={14}
+                  focusBorderColor={accent.color}
                   style={[styles.resumeCard, { backgroundColor: accent.color }]}>
                   <View style={styles.resumeRow}>
                     <Ionicons name="play" size={26} color={onAccent} />
@@ -770,7 +774,7 @@ export default function DetailsScreen() {
                       ]}
                     />
                   </View>
-                </Pressable>
+                </TVFocusable>
               </View>
             ) : null}
 
@@ -792,6 +796,7 @@ export default function DetailsScreen() {
               </View>
             ) : null}
             </ScrollView>
+            </TVFocusGuide>
           </Animated.View>
         )}
       </View>
@@ -848,24 +853,27 @@ export default function DetailsScreen() {
   };
 
   return (
+    <TVFocusGuide autoFocus trapFocusDown trapFocusRight style={{ flex: 1 }}>
     <AppScreen>
       <AppHeader
         title="Details"
         showBack
         right={
-          <Pressable
+          <TVFocusable
             accessibilityRole="button"
             accessibilityLabel={watchlisted ? 'Remove from watchlist' : 'Add to watchlist'}
             onPress={() => toggleWatchlist(item.id)}
-            style={({ pressed }) => [
+            borderRadius={22}
+            focusBorderColor={accent.color}
+            style={[
               styles.roundButton,
               {
-                backgroundColor: pressed ? accent.soft : colors.surface,
+                backgroundColor: colors.surface,
                 borderColor: colors.border,
               },
             ]}>
             <Ionicons name={watchlisted ? 'bookmark' : 'bookmark-outline'} size={21} color={watchlisted ? accent.color : colors.text} />
-          </Pressable>
+          </TVFocusable>
         }
       />
 
@@ -968,11 +976,13 @@ export default function DetailsScreen() {
             {collections.map((collection) => {
               const selected = itemCollections.includes(collection.id);
               return (
-                <Pressable
+                <TVFocusable
                   key={collection.id}
                   accessibilityRole="button"
                   accessibilityLabel={`${selected ? 'Remove from' : 'Add to'} ${collection.name}`}
                   onPress={() => toggleCollection(collection.id)}
+                  borderRadius={16}
+                  focusBorderColor={accent.color}
                   style={[
                     styles.collectionChip,
                     {
@@ -989,7 +999,7 @@ export default function DetailsScreen() {
                     {collection.name}
                   </Text>
                   {selected ? <Ionicons name="checkmark" size={14} color={accent.color} /> : null}
-                </Pressable>
+                </TVFocusable>
               );
             })}
           </ScrollView>
@@ -1004,14 +1014,16 @@ export default function DetailsScreen() {
           </View>
           <View style={styles.episodeList}>
             {item.episodes.map((episode, index) => (
-              <Pressable
+              <TVFocusable
                 key={episode.id}
                 accessibilityRole="button"
                 accessibilityLabel={`Play ${episode.title}`}
                 onPress={() => play(episode.id)}
-                style={({ pressed }) => [
+                borderRadius={12}
+                focusBorderColor={accent.color}
+                style={[
                   styles.episodeRow,
-                  { backgroundColor: pressed ? colors.surfaceAlt : colors.surface, borderColor: colors.border },
+                  { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}>
                 <View style={[styles.episodeThumb, { backgroundColor: colors.surfaceAlt }]}>
                   {episode.thumbnailUri ? (
@@ -1040,7 +1052,7 @@ export default function DetailsScreen() {
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-              </Pressable>
+              </TVFocusable>
             ))}
           </View>
         </View>
@@ -1073,6 +1085,7 @@ export default function DetailsScreen() {
         <AppButton label="Remove from library" icon="trash-outline" variant="danger" onPress={confirmDelete} />
       </View>
     </AppScreen>
+    </TVFocusGuide>
   );
 }
 

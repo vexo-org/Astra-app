@@ -1,8 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
-import { isTV } from '../../lib/tv/constants';
 import LoadingIndicator from '../ui/LoadingIndicator';
 import { TVFocusable } from '../tv';
 import {
@@ -123,12 +122,14 @@ const ProviderCard = ({
       {installed && (
         <View style={{ marginLeft: 8, alignItems: 'flex-end', gap: 6 }}>
           {hasUpdate && (
-            <Pressable
+            <TVFocusable
               testID={`update-provider-${itemKey}`}
               accessibilityRole="button"
               accessibilityLabel={`Update ${provider.display_name}`}
               disabled={updating}
               onPress={onUpdate}
+              borderRadius={10}
+              focusBorderColor={primary}
               style={{
                 height: 32,
                 width: 32,
@@ -146,7 +147,7 @@ const ProviderCard = ({
                   color="#08080F"
                 />
               )}
-            </Pressable>
+            </TVFocusable>
           )}
           <ProviderStatusBadge status={testStatus} itemKey={itemKey} />
         </View>
@@ -165,26 +166,16 @@ const ProviderCard = ({
         borderRadius: 18,
         borderWidth: active ? 1.5 : 1,
       }}>
-      {isTV && installed ? (
-        <TVFocusable
-          onPress={onActivate}
-          borderRadius={18}
-          focusScale={1.02}
-          style={{ width: '100%' }}>
-          {headerContent}
-        </TVFocusable>
-      ) : (
-        <Pressable
-          disabled={!installed}
-          accessibilityRole="button"
-          onPress={onActivate}
-          style={({ pressed }) => ({
-            width: '100%',
-            opacity: installed && pressed ? 0.9 : 1,
-          })}>
-          {headerContent}
-        </Pressable>
-      )}
+      <TVFocusable
+        disabled={!installed}
+        accessibilityRole="button"
+        accessibilityLabel={installed ? `Activate ${provider.display_name}` : undefined}
+        onPress={onActivate}
+        borderRadius={18}
+        focusScale={1.02}
+        style={{ width: '100%' }}>
+        {headerContent}
+      </TVFocusable>
 
       <View
         style={{

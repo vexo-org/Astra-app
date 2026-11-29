@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { SettingRow } from '../../components/SettingRow';
+import { TVFocusable } from '../../components/tv';
 import ProviderIcon from '../../components/ProviderIcon';
 import { NetworkPreference } from '../../components/NetworkPreference';
 import { useProviderLibrary } from '../../context/ProviderLibraryContext';
@@ -59,9 +60,9 @@ export default function SettingsScreen() {
           style={[styles.searchInput, { color: colors.text }]}
         />
         {query.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')}>
+          <TVFocusable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} borderRadius={8}>
             <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-          </Pressable>
+          </TVFocusable>
         ) : null}
       </View>
 
@@ -96,12 +97,14 @@ export default function SettingsScreen() {
                 {installedProviders.map((p) => {
                   const isActive = activeProvider?.value === p.value && activeProvider?.source?.author === p.source?.author;
                   return (
-                    <Pressable
+                    <TVFocusable
                       key={`${p.source?.author}_${p.value}`}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isActive }}
                       accessibilityLabel={p.display_name}
                       onPress={() => setActiveProvider(p)}
+                      borderRadius={14}
+                      focusBorderColor={accent.color}
                       style={[
                         styles.providerCard,
                         {
@@ -118,7 +121,7 @@ export default function SettingsScreen() {
                       {isActive ? (
                         <Ionicons name="checkmark-circle" size={18} color={colors.onSecondaryContainer} style={styles.providerCheck} />
                       ) : null}
-                    </Pressable>
+                    </TVFocusable>
                   );
                 })}
               </ScrollView>

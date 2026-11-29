@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useIsFocused } from 'expo-router';
+import { useRouter, useIsFocused, useFocusEffect } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -10,9 +10,12 @@ import {
 import {
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  findNodeHandle,
+  UIManager,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Drawer } from 'react-native-drawer-layout';
@@ -43,6 +46,8 @@ import { radii, spacing } from '../../theme';
 import { ContinueWatching } from '../../components/ContinueWatching';
 import { StatusBarScrim } from '../../components/ui/StatusBarScrim';
 import { ContentRow } from '../../components/ContentRow';
+import { TVFocusable } from '../../components/tv';
+import { isTV } from '../../lib/tv/constants';
 
 const HERO_COUNT = 5;
 const heroSelectionCache = new Map<string, string[]>();
@@ -398,6 +403,22 @@ export default function HomeScreen() {
     return pool.slice(0, 6);
   }, [data.media, data.progress]);
 
+  const showNoProviderOnboarding = !activeValue && data.media.length === 0;
+
+  const browseProvidersRef = useRef<View>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isTV || !showNoProviderOnboarding) return;
+      const timer = setTimeout(() => {
+        const handle = findNodeHandle(browseProvidersRef.current);
+        if (handle) {
+          (UIManager.dispatchViewManagerCommand as any)(handle, 'requestTVFocus', []);
+        }
+      }, 450);
+      return () => clearTimeout(timer);
+    }, [showNoProviderOnboarding]),
+  );
+
   const handleRefresh = useCallback(async () => {
     setLocalRefreshing(true);
     try {
@@ -479,6 +500,54 @@ export default function HomeScreen() {
         <StatusBarScrim visible={statusBarScrimVisible} />
         <StatusBar style="light" />
 
+        {showNoProviderOnboarding ? (
+          <ScrollView
+            style={{ flex: 1, backgroundColor: colors.background }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}
+            showsVerticalScrollIndicator={false}>
+            <View style={[styles.onboardingTopBar, { top: safe.top - 10 }]}>
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel="Open menu"
+                onPress={openDrawer}
+                borderRadius={16}
+                style={styles.heroTopButton}>
+                <Ionicons name="menu" size={30} color="#FFFFFF" />
+              </TVFocusable>
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel="Search"
+                onPress={() => router.navigate('/search')}
+                borderRadius={16}
+                style={styles.heroTopButton}>
+                <Ionicons name="search" size={28} color="#FFFFFF" />
+              </TVFocusable>
+            </View>
+            <View style={styles.noProviderWrap}>
+              <EmptyState
+                icon="cube-outline"
+                title="No provider installed"
+                message="Connect a provider to stream online catalogs, or add local media to build your offline library."
+              >
+                <View style={styles.emptyActions}>
+                  <AppButton
+                    ref={browseProvidersRef}
+                    label="Browse providers"
+                    icon="cube-outline"
+                    hasTVPreferredFocus
+                    onPress={() => router.push('/providers')}
+                  />
+                  <AppButton
+                    label="Add media"
+                    icon="add"
+                    variant="secondary"
+                    onPress={() => setAddVisible(true)}
+                  />
+                </View>
+              </EmptyState>
+            </View>
+          </ScrollView>
+        ) : (
         <FlashList
           data={catalogRows}
           renderItem={({ item, index }: { item: HomePageData; index: number }) => renderRow(item, index)}
@@ -501,31 +570,27 @@ export default function HomeScreen() {
             <>
               <View style={styles.heroSection}>
                 <View style={[styles.heroTopBar, { top: safe.top - 10 }]}>
-                  <Pressable
+                  <TVFocusable
                     accessibilityRole="button"
                     accessibilityLabel="Open menu"
                     onPress={openDrawer}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    borderRadius={16}
                     style={styles.heroTopButton}>
                     <Ionicons name="menu" size={30} color="#FFFFFF" />
-                  </Pressable>
-                  <Pressable
+                  </TVFocusable>
+                  <TVFocusable
                     accessibilityRole="button"
                     accessibilityLabel="Search"
                     onPress={() => router.navigate('/search')}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    borderRadius={16}
                     style={styles.heroTopButton}>
                     <Ionicons name="search" size={28} color="#FFFFFF" />
-                  </Pressable>
+                  </TVFocusable>
                 </View>
-                {enrichedHeroPosts.length > 0 || localHeroItems.length > 0 ? (
-                  enrichedHeroPosts.length > 0 ? (
-                    <ProviderHeroCarousel posts={enrichedHeroPosts} providerValue={activeValue} />
-                  ) : (
-                    <HeroCarousel items={localHeroItems} />
-                  )
+                {enrichedHeroPosts.length > 0 ? (
+                  <ProviderHeroCarousel posts={enrichedHeroPosts} providerValue={activeValue} />
                 ) : (
-                  <ProviderHeroCarousel posts={[]} providerValue={activeValue} />
+                  <HeroCarousel items={localHeroItems} />
                 )}
               </View>
               {continueWatching.length > 0 ? (
@@ -534,6 +599,7 @@ export default function HomeScreen() {
             </>
           }
           ListEmptyComponent={
+            !activeValue ? null : (
             <>
             {catalogError && catalogRows.length === 0 ? (
               <View style={[styles.errorBanner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -570,10 +636,12 @@ export default function HomeScreen() {
               />
             ) : null}
           </>
-        }
-      />
+            )
+          }
+        />
+        )}
 
-      {!activeProvider && (
+      {!activeProvider && data.media.length > 0 && (
         <View style={styles.librarySection}>
           <View style={styles.sectionEyebrowRow}>
             <View style={styles.eyebrowLeft}>
@@ -742,6 +810,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
+  noProviderWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: 96,
+    paddingBottom: spacing.xl,
+    minHeight: 410,
+    justifyContent: 'center',
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -778,6 +853,15 @@ const styles = StyleSheet.create({
     width: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  onboardingTopBar: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    zIndex: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   emptyHero: {
     height: 410,

@@ -55,6 +55,7 @@ import {
 } from '../components/player/PlayerSubtitleStyleEditor';
 import { PlayerSubtitleOverlay } from '../components/player/PlayerSubtitleOverlay';
 import { PlayerSettingsSheet, type SettingsTab } from '../components/PlayerSettingsSheet';
+import { usePlayerTVControls } from '../lib/tv/usePlayerTVControls';
 import { CastDeviceSheet } from '../components/player/CastDeviceSheet';
 import {dlnaService, type DlnaDevice} from '../lib/remote/dlnaService';
 import { TVFocusable, TVFocusPressable } from '../components/tv';
@@ -1005,6 +1006,18 @@ export default function PlayerScreen() {
     }
     revealControls();
   }, [player, revealControls]);
+
+  // TV (Android TV / tvOS) D-pad remote controls: play/pause, seek, controls
+  // visibility. No-op on mobile (isTV false).
+  const videoPositionRef = useRef({ position: 0, duration: 0 });
+  videoPositionRef.current = { position: currentTime, duration };
+  const tvControls = usePlayerTVControls({
+    playerRef: videoRef as React.RefObject<any>,
+    videoPositionRef,
+    showControls,
+    setShowControls,
+    onTogglePlayPause: togglePlayPause,
+  });
 
   const activeSkipInterval = useMemo(() => {
     if (currentTime < 1 || activeSkipIntervals.length === 0) return null;
