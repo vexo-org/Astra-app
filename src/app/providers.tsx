@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
+import { useRouter } from '../lib/navigation/navShim';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -75,6 +76,7 @@ const providerListKey = (item: ProviderExtension) =>
   `${item.source?.author || ''}:${item.value}`;
 
 export default function ProvidersScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { accent, colors } = useTheme();
   const primary = accent.color;

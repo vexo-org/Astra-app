@@ -14,7 +14,7 @@ import { getPlayerVolumeLevels } from '../lib/playerVolume';
 import { SystemBars } from 'react-native-edge-to-edge';
 import Video from 'react-native-video';
 
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from '../lib/navigation/navShim';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -153,6 +153,7 @@ export default function PlayerScreen() {
     url?: string;
     streams?: string;
     seasonTitle?: string;
+    positionSeconds?: string;
   }>();
   const router = useRouter();
   const { data, updateProgress, updateSettings, upsertContinueWatching, updateContinueWatchingProgress } = useApp();
@@ -264,7 +265,11 @@ export default function PlayerScreen() {
   const [activeExternalSubtitleId, setActiveExternalSubtitleId] = useState<string | null>(null);
   const [subtitleTracks, setSubtitleTracks] = useState<RNVPlayerTextTrack[]>([]);
   const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<RNVPlayerTextTrack | null>(null);
-  const [savedPositionPrompt, setSavedPositionPrompt] = useState<number | null>(null);
+  // Vega parity (useStreamResumePosition): the saved resume position is
+  // captured once per stream into a ref and applied a single time when the
+  // stream is ready (duration known). No "Resume?" card, no re-seek loop.
+  const initialResumeRef = useRef<number>(0);
+  const pendingSeekRef = useRef<number | null>(null);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
   const [providerEpisodes, setProviderEpisodes] = useState<PlayerEpisodeItem[]>([]);
 
@@ -453,7 +458,6 @@ export default function PlayerScreen() {
     (ep: PlayerEpisodeItem) => {
       setAutoNextVisible(false);
       setEpisodesSidebarVisible(false);
-      setSavedPositionPrompt(null);
       setCurrentTime(0);
       setDuration(0);
       if (isProviderMode && ep.link) {
@@ -677,7 +681,6 @@ export default function PlayerScreen() {
       setCurrentTime(0);
       setDuration(0);
       setBufferedPosition(0);
-      setSavedPositionPrompt(null);
       setAutoNextVisible(false);
 
       try {
@@ -718,17 +721,20 @@ export default function PlayerScreen() {
           }
         }
 
-        if (
-          !isProviderMode &&
-          media &&
-          params.id &&
-          !episode &&
-          !isWatched(data.progress[media.id]?.positionSeconds ?? 0, player.duration)
-        ) {
+        // Capture the resume target once (duration unknown at this point). It is
+        // applied in readyToPlay when the real duration is known.
+        if (!isProviderMode && media && params.id && !episode) {
           const saved = data.progress[media.id]?.positionSeconds ?? 0;
-          if (saved > 12 && saved < player.duration - 15) {
-            setSavedPositionPrompt(saved);
-          }
+          if (saved > 12) initialResumeRef.current = saved;
+        }
+
+        // Provider mode (Continue Watching): prefer the position passed from
+        // the details Resume card, else the stored continueWatching entry.
+        if (isProviderMode && continueWatchingId && !episode) {
+          const cw = data.continueWatching.find((e) => e.id === continueWatchingId);
+          const paramSaved = Number(params.positionSeconds) || 0;
+          const saved = paramSaved > 0 ? paramSaved : cw?.positionSeconds ?? 0;
+          if (saved > 12) initialResumeRef.current = saved;
         }
       } catch (err) {
         if (active) {
@@ -749,6 +755,7 @@ export default function PlayerScreen() {
     processedStreamUrl,
     player,
     replaceVideoSource,
+    continueWatchingId,
   ]);
 
   useEffect(() => {
@@ -766,6 +773,29 @@ export default function PlayerScreen() {
         setStreamError(null);
         setSubtitleTracks(player.availableSubtitleTracks ?? []);
         setSelectedSubtitleTrack(player.subtitleTrack);
+        // Apply the resume position once the duration is known (Vega parity:
+        // getStartPosition applied at stream-ready). pendingSeekRef covers a
+        // manual seek requested before load; initialResumeRef is the saved
+        // resume point captured at load.
+        if (player.duration > 0) {
+          let target: number | null = null;
+          if (pendingSeekRef.current != null) {
+            target = pendingSeekRef.current;
+            pendingSeekRef.current = null;
+          } else if (
+            initialResumeRef.current > 12 &&
+            !isWatched(initialResumeRef.current, player.duration) &&
+            initialResumeRef.current < player.duration - 15
+          ) {
+            target = initialResumeRef.current;
+          }
+          initialResumeRef.current = 0;
+          if (target != null) {
+            const clamped = Math.max(0, Math.min(player.duration, target));
+            player.currentTime = clamped;
+            setCurrentTime(clamped);
+          }
+        }
       } else if (status === 'loading') {
         setIsBuffering(true);
       } else if (status === 'error') {
@@ -987,6 +1017,11 @@ export default function PlayerScreen() {
   const seekTo = useCallback(
     (targetTime: number) => {
       if (!Number.isFinite(targetTime)) return;
+      // Stream not ready yet (duration 0): stash and apply on load.
+      if (!(player.duration > 0) || player.duration === 0) {
+        pendingSeekRef.current = targetTime;
+        return;
+      }
       const maxT = player.duration > 0 ? player.duration : targetTime;
       const clamped = Math.max(0, Math.min(maxT, targetTime));
       player.currentTime = clamped;
@@ -995,6 +1030,9 @@ export default function PlayerScreen() {
     },
     [player, revealControls],
   );
+
+  // Vega parity: resume is automatic (no "Resume?" card). The saved position
+  // is applied once in readyToPlay via initialResumeRef; nothing to do here.
 
   const seekRelative = useCallback(
     (deltaSeconds: number) => {
@@ -2052,25 +2090,6 @@ export default function PlayerScreen() {
             nextTitle={nextEpisode.title}
             onPlayNow={playNextEpisodeNow}
             onCancel={() => setAutoNextVisible(false)}
-          />
-        </View>
-      ) : null}
-
-      {savedPositionPrompt !== null ? (
-        <View pointerEvents="box-none" style={localStyles.resumeContainer}>
-          <PlayerResumeOverlay
-            visible
-            savedPosition={savedPositionPrompt}
-            duration={duration || player.duration}
-            accentColor={accent.color}
-            onResume={() => {
-              seekTo(savedPositionPrompt);
-              setSavedPositionPrompt(null);
-            }}
-            onStartOver={() => {
-              seekTo(0);
-              setSavedPositionPrompt(null);
-            }}
           />
         </View>
       ) : null}

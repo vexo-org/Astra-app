@@ -1,5 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter } from '../../lib/navigation/navShim';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,

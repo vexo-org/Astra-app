@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from '../lib/navigation/navShim';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../context/AppContext';
@@ -40,6 +40,7 @@ function ImportAction({
 }
 
 export default function LocalContentScreen() {
+  const router = useRouter();
   const { colors, accent } = useTheme();
   const { importFolder } = useApp();
   const [busy, setBusy] = useState('');

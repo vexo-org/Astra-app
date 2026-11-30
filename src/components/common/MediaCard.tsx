@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useRouter } from '../../lib/navigation/navShim';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { TVFocusable } from '../tv';

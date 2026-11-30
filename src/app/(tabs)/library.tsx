@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { useRouter } from '../../lib/navigation/navShim';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -13,6 +13,7 @@ import { radii, spacing } from '../../theme';
 type Filter = 'all' | MediaKind | string;
 
 export default function LibraryScreen() {
+  const router = useRouter();
   const { colors, accent } = useTheme();
   const {
     data,

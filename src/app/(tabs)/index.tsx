@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useIsFocused, useFocusEffect } from 'expo-router';
+import { useIsFocused, useFocusEffect } from '@react-navigation/native';
+import { useRouter } from '../../lib/navigation/navShim';
 import {
   useCallback,
   useEffect,

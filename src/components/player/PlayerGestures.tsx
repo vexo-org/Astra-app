@@ -4,13 +4,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  PanResponder,
   StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
+import { useSharedValue, runOnJS, type SharedValue } from 'react-native-reanimated';
+import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { TVFocusable } from '../tv/TVFocusable';
 
 export interface GestureHudState {
@@ -575,6 +575,10 @@ export const PlayerGestures = memo(
     const [isVolumeVisible, setIsVolumeVisible] = useState(false);
     const [isBrightnessVisible, setIsBrightnessVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
+    // Throttle native volume/brightness writes during a pan so the JS thread is
+    // not flooded with system calls each frame (Vega parity: smooth indicator,
+    // no per-frame native churn).
+    const lastSystemWriteRef = useRef(0);
 
     const initialTapPositionRef = useRef({ x: 0, y: 0 });
     const initialPageOffsetRef = useRef(0);
@@ -597,13 +601,29 @@ export const PlayerGestures = memo(
     const volumeRef = useRef(volume);
     const brightnessRef = useRef(brightness);
     const playbackRateRef = useRef(playbackRate);
+    // Vega parity: the pan runs as an RNGH worklet on the UI thread. Start
+    // values live in shared values so onUpdate never reads a drifting JS ref
+    // (reading the live prop each frame double-counted the change → jumpy %).
+    const gestureWidthSV = useSharedValue(0);
+    const isPanActiveSV = useSharedValue(false);
+    const is2xActiveSV = useSharedValue(false);
+    const startVolumeSV = useSharedValue(volume);
+    const startBrightnessSV = useSharedValue(brightness);
+    const currentVolumeSV = useSharedValue(volume);
+    const currentBrightnessSV = useSharedValue(brightness);
+    const displayVolumeRef = useRef(volume);
+    const displayBrightnessRef = useRef(brightness);
+    const displayVolumePctRef = useRef(Math.round(volume * 100));
+    const displayBrightnessPctRef = useRef(Math.round(brightness * 100));
     const toastOpacity = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
       volumeRef.current = volume;
       brightnessRef.current = brightness;
       playbackRateRef.current = playbackRate;
-    }, [volume, brightness, playbackRate]);
+      currentVolumeSV.value = volume;
+      currentBrightnessSV.value = brightness;
+    }, [volume, brightness, playbackRate, currentVolumeSV, currentBrightnessSV]);
 
     const show2xToast = useCallback(() => {
       setToastMessage('2× speed');
@@ -816,171 +836,233 @@ export const PlayerGestures = memo(
       ],
     );
 
-    // Pinch-to-zoom (Vega parity). Uses RNGH Gesture.Pinch() so the scale is
-    // computed on the UI thread. Minimum is 1 (fit); no maximum, like Vega.
-    const panResponder = useMemo(
+    // Touch helpers for the 2x long-press (Vega parity). The pan worklet calls
+    // these via runOnJS; they own the JS-side long-press timer.
+    const handleTouchDown = useCallback(
+      (x: number, y: number) => {
+        if (!enabled || showControls) return;
+        cancel2x();
+        touchStartPosRef.current = { x, y };
+        if (longPressTimeoutRef.current) {
+          clearTimeout(longPressTimeoutRef.current);
+        }
+        longPressTimeoutRef.current = setTimeout(() => {
+          start2x();
+        }, 450);
+      },
+      [enabled, showControls, cancel2x, start2x],
+    );
+
+    const handleTouchMove = useCallback(
+      (x: number, y: number) => {
+        if (is2xActiveRef.current) return;
+        if (!touchStartPosRef.current) return;
+        const dx = Math.abs(x - touchStartPosRef.current.x);
+        const dy = Math.abs(y - touchStartPosRef.current.y);
+        if (dx > 8 || dy > 8) {
+          cancel2x();
+        }
+      },
+      [cancel2x],
+    );
+
+    const handleTouchUp = useCallback(() => {
+      cancel2x();
+    }, [cancel2x]);
+
+    const setPanActiveJS = useCallback((active: boolean) => {
+      isPanActiveRef.current = active;
+    }, []);
+
+    // Indicator state + throttled native writes. The system volume/brightness
+    // write is rate-limited (no per-frame native churn); the indicator re-renders
+    // each change so Vega's per-1% readout is preserved.
+    const updateSystemVolume = useCallback(
+      (v: number) => {
+        const clamped = Math.max(0, Math.min(maxVolume, v));
+        displayVolumeRef.current = clamped;
+        setDisplayVolume(clamped);
+        displayVolumePctRef.current = Math.round(clamped * 100);
+        const now = Date.now();
+        if (now - lastSystemWriteRef.current > 50) {
+          lastSystemWriteRef.current = now;
+          onVolumeChange(clamped);
+        }
+      },
+      [maxVolume, onVolumeChange],
+    );
+
+    const updateSystemBrightness = useCallback(
+      (b: number) => {
+        const clamped = Math.max(0, Math.min(1, b));
+        displayBrightnessRef.current = clamped;
+        setDisplayBrightness(clamped);
+        displayBrightnessPctRef.current = Math.round(clamped * 100);
+        const now = Date.now();
+        if (now - lastSystemWriteRef.current > 50) {
+          lastSystemWriteRef.current = now;
+          onBrightnessChange(clamped);
+        }
+      },
+      [onBrightnessChange],
+    );
+
+    const flushFinal = useCallback(() => {
+      if (isBrightnessVisible) {
+        onBrightnessChange(displayBrightnessRef.current);
+      } else if (isVolumeVisible) {
+        onVolumeChange(displayVolumeRef.current);
+      }
+      lastSystemWriteRef.current = 0;
+    }, [isBrightnessVisible, isVolumeVisible, onBrightnessChange, onVolumeChange]);
+
+    // Pan (volume/brightness) runs as a UI-thread worklet (Vega parity). Start
+    // values are captured once in onStart; onUpdate never reads a drifting ref.
+    const panGesture = useMemo(
       () =>
-        PanResponder.create({
-          onStartShouldSetPanResponder: () => enabled,
-          onMoveShouldSetPanResponder: () => enabled,
-          onPanResponderTerminationRequest: () => false,
-          onPanResponderGrant: (_evt, gestureState) => {
-            if (!enabled || is2xActiveRef.current) return;
-            isPanActiveRef.current = false;
-            if (tapActionTimeoutRef.current) {
-              clearTimeout(tapActionTimeoutRef.current);
-              tapActionTimeoutRef.current = null;
+        Gesture.Pan()
+          .enabled(enabled)
+          .maxPointers(1)
+          .minDistance(10)
+          .onTouchesDown((event) => {
+            'worklet';
+            isPanActiveSV.value = false;
+            is2xActiveSV.value = false;
+            if (event.allTouches && event.allTouches.length > 0) {
+              runOnJS(handleTouchDown)(
+                event.allTouches[0].x,
+                event.allTouches[0].y,
+              );
             }
-            cancel2x();
-            isPinchingRef.current = false;
-            pinchStartDistanceRef.current = 0;
-
-            const startX = gestureState.x0;
-            const startY = gestureState.y0;
-            initialTapPositionRef.current = { x: startX, y: startY };
-            initialPageOffsetRef.current = (_evt.nativeEvent.pageX || startX) - startX;
-            touchStartPosRef.current = { x: startX, y: startY };
-            if (!showControls) {
-              longPressTimeoutRef.current = setTimeout(() => {
-                start2x();
-              }, 450);
+          })
+          .onTouchesMove((event) => {
+            'worklet';
+            if (event.allTouches && event.allTouches.length > 0) {
+              runOnJS(handleTouchMove)(
+                event.allTouches[0].x,
+                event.allTouches[0].y,
+              );
             }
-          },
-          onPanResponderMove: (evt, gestureState) => {
-            if (!enabled || is2xActiveRef.current) return;
-
-            // Pinch-to-zoom: when a second finger lands mid-gesture, start
-            // pinch mode (PanResponder grant only fires once, so detect the
-            // 1→2 finger transition here). Vega parity: min scale 1, no max.
-            const touches = evt.nativeEvent.touches;
-            if (zoomScale && zoomStartScale && touches && touches.length >= 2) {
-              if (!isPinchingRef.current) {
-                isPinchingRef.current = true;
-                const dx = touches[0].pageX - touches[1].pageX;
-                const dy = touches[0].pageY - touches[1].pageY;
-                pinchStartDistanceRef.current = Math.sqrt(dx * dx + dy * dy);
-                // Capture the pre-pinch zoom as the baseline for this gesture.
-                zoomStartScale.value = zoomScale.value;
-                if (longPressTimeoutRef.current) {
-                  clearTimeout(longPressTimeoutRef.current);
-                  longPressTimeoutRef.current = null;
-                }
-                if (tapActionTimeoutRef.current) {
-                  clearTimeout(tapActionTimeoutRef.current);
-                  tapActionTimeoutRef.current = null;
-                }
-                resetTapState();
-              }
-              const dx = touches[0].pageX - touches[1].pageX;
-              const dy = touches[0].pageY - touches[1].pageY;
-              const distance = Math.sqrt(dx * dx + dy * dy);
-              if (pinchStartDistanceRef.current > 0) {
-                zoomScale.value = Math.max(
-                  1,
-                  zoomStartScale.value * (distance / pinchStartDistanceRef.current),
-                );
-              }
-              return;
+          })
+          .onTouchesUp(() => {
+            'worklet';
+            runOnJS(handleTouchUp)();
+          })
+          .onTouchesCancelled(() => {
+            'worklet';
+            runOnJS(handleTouchUp)();
+          })
+          .onStart((event) => {
+            'worklet';
+            if (is2xActiveSV.value) return;
+            isPanActiveSV.value = true;
+            runOnJS(setPanActiveJS)(true);
+            runOnJS(cancel2x)();
+            const isLeftSide = event.x < (gestureWidthSV.value || 360) / 2;
+            if (isLeftSide) {
+              startBrightnessSV.value = currentBrightnessSV.value;
+              runOnJS(setIsBrightnessVisible)(true);
+              runOnJS(setIsVolumeVisible)(false);
+            } else {
+              startVolumeSV.value = currentVolumeSV.value;
+              runOnJS(setIsVolumeVisible)(true);
+              runOnJS(setIsBrightnessVisible)(false);
             }
-
-            const { dx, dy, moveX } = gestureState;
-            const locationX =
-              touchStartPosRef.current != null
-                ? touchStartPosRef.current.x + dx
-                : moveX - initialPageOffsetRef.current;
-
-            if (!touchStartPosRef.current) return;
-            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
-              if (longPressTimeoutRef.current) {
-                clearTimeout(longPressTimeoutRef.current);
-                longPressTimeoutRef.current = null;
-              }
+          })
+          .onUpdate((event) => {
+            'worklet';
+            if (is2xActiveSV.value || !isPanActiveSV.value) return;
+            const isLeftSide = event.x < (gestureWidthSV.value || 360) / 2;
+            const change = -event.translationY / SWIPE_RANGE;
+            if (isLeftSide) {
+              const nextB = Math.max(
+                0,
+                Math.min(1, startBrightnessSV.value + change),
+              );
+              runOnJS(updateSystemBrightness)(nextB);
+            } else {
+              const nextV = Math.max(
+                0,
+                Math.min(maxVolume, startVolumeSV.value + change),
+              );
+              runOnJS(updateSystemVolume)(nextV);
             }
-
-            if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-              if (tapActionTimeoutRef.current) {
-                clearTimeout(tapActionTimeoutRef.current);
-                tapActionTimeoutRef.current = null;
-              }
-              resetTapState();
-              isPanActiveRef.current = true;
-              void Haptics.selectionAsync().catch(() => {});
-
-              const gestureWidth = widthRef.current || 360;
-              const isLeftSide = locationX < gestureWidth / 2;
-              const change = -dy / SWIPE_RANGE;
-
-              if (isLeftSide) {
-                const startB = brightnessRef.current;
-                const nextB = Math.max(0, Math.min(1, startB + change));
-                setIsBrightnessVisible(true);
-                setIsVolumeVisible(false);
-                setDisplayBrightness(nextB);
-                onBrightnessChange(nextB);
-              } else {
-                const startV = volumeRef.current;
-                const nextV = Math.max(0, Math.min(maxVolume, startV + change));
-                setIsVolumeVisible(true);
-                setIsBrightnessVisible(false);
-                setDisplayVolume(nextV);
-                onVolumeChange(nextV);
-              }
-            }
-          },
-          onPanResponderRelease: (_evt, gestureState) => {
-            cancel2x();
-            if (isPinchingRef.current) {
-              // Pinch ended: persist the final zoom as the new start scale.
-              isPinchingRef.current = false;
-              pinchStartDistanceRef.current = 0;
-              if (zoomScale && zoomStartScale) {
-                zoomStartScale.value = zoomScale.value;
-              }
-              return;
-            }
-            const { dx, dy, moveX, moveY } = gestureState;
-            if (isPanActiveRef.current || Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-              isPanActiveRef.current = false;
-              setIsVolumeVisible(false);
-              setIsBrightnessVisible(false);
-              return;
-            }
-            const releaseX =
-              touchStartPosRef.current != null
-                ? touchStartPosRef.current.x + dx
-                : moveX - initialPageOffsetRef.current;
-            const releaseY =
-              touchStartPosRef.current != null
-                ? touchStartPosRef.current.y + dy
-                : moveY - initialPageOffsetRef.current;
-            handleTap(releaseX, releaseY);
-          },
-          onPanResponderTerminate: () => {
-            cancel2x();
-            isPinchingRef.current = false;
-            pinchStartDistanceRef.current = 0;
-            isPanActiveRef.current = false;
-            setIsVolumeVisible(false);
-            setIsBrightnessVisible(false);
-            if (tapActionTimeoutRef.current) {
-              clearTimeout(tapActionTimeoutRef.current);
-              tapActionTimeoutRef.current = null;
-            }
-          },
-        }),
+          })
+          .onFinalize(() => {
+            'worklet';
+            isPanActiveSV.value = false;
+            is2xActiveSV.value = false;
+            runOnJS(setPanActiveJS)(false);
+            runOnJS(handleTouchUp)();
+            runOnJS(flushFinal)();
+            runOnJS(setIsVolumeVisible)(false);
+            runOnJS(setIsBrightnessVisible)(false);
+          }),
       [
         enabled,
-        showControls,
         maxVolume,
+        gestureWidthSV,
+        isPanActiveSV,
+        is2xActiveSV,
+        startVolumeSV,
+        startBrightnessSV,
+        currentVolumeSV,
+        currentBrightnessSV,
+        handleTouchDown,
+        handleTouchMove,
+        handleTouchUp,
+        setPanActiveJS,
         cancel2x,
-        start2x,
-        handleTap,
-        resetTapState,
-        onBrightnessChange,
-        onVolumeChange,
-        zoomScale,
-        zoomStartScale,
+        updateSystemVolume,
+        updateSystemBrightness,
+        flushFinal,
       ],
+    );
+
+    const tapGesture = useMemo(
+      () =>
+        Gesture.Tap()
+          .enabled(enabled)
+          .maxDuration(250)
+          .maxDistance(14)
+          .onEnd((event, success) => {
+            'worklet';
+            if (success && !is2xActiveSV.value) {
+              runOnJS(handleTap)(event.x, event.y);
+            }
+          }),
+      [enabled, is2xActiveSV, handleTap],
+    );
+
+    const pinchGesture = useMemo(
+      () =>
+        Gesture.Pinch()
+          .enabled(enabled)
+          .shouldCancelWhenOutside(false)
+          .onStart(() => {
+            'worklet';
+            if (zoomStartScale && zoomScale) {
+              zoomStartScale.value = zoomScale.value;
+            }
+          })
+          .onUpdate((event) => {
+            'worklet';
+            if (zoomScale && zoomStartScale) {
+              zoomScale.value = Math.max(1, zoomStartScale.value * event.scale);
+            }
+          })
+          .onFinalize(() => {
+            'worklet';
+            if (zoomStartScale && zoomScale) {
+              zoomStartScale.value = zoomScale.value;
+            }
+          }),
+      [enabled, zoomScale, zoomStartScale],
+    );
+
+    const composedGesture = useMemo(
+      () => Gesture.Simultaneous(pinchGesture, panGesture, tapGesture),
+      [pinchGesture, panGesture, tapGesture],
     );
 
     useEffect(
@@ -997,6 +1079,7 @@ export const PlayerGestures = memo(
       const w = e.nativeEvent.layout.width;
       if (w > 0) {
         widthRef.current = w;
+        gestureWidthSV.value = w;
       }
     };
 
@@ -1010,11 +1093,11 @@ export const PlayerGestures = memo(
 
     return (
       <>
-        <View
-          style={styles.gestureContainer}
-          onLayout={handleLayout}
-          {...panResponder.panHandlers}
-        />
+        <GestureHandlerRootView style={styles.gestureRoot}>
+          <GestureDetector gesture={composedGesture}>
+            <View style={styles.gestureContainer} onLayout={handleLayout} />
+          </GestureDetector>
+        </GestureHandlerRootView>
 
         <View
           pointerEvents={showControls ? 'box-none' : 'none'}
@@ -1073,6 +1156,14 @@ export const PlayerGestures = memo(
 );
 
 const styles = StyleSheet.create({
+  gestureRoot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 10,
+  },
   gestureContainer: {
     position: 'absolute',
     top: 0,

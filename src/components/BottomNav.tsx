@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter } from '../lib/navigation/navShim';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, findNodeHandle } from 'react-native';
 import Animated, {

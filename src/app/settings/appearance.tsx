@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isDynamicColorAvailable } from '@expo/ui/jetpack-compose';
-import { useRouter } from 'expo-router';
+import { useRouter } from '../../lib/navigation/navShim';
 import { useState } from 'react';
 import { Platform, StyleSheet, Switch, Text, ToastAndroid, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';

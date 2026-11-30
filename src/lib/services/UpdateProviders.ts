@@ -2,6 +2,7 @@ import { extensionStorage, ProviderExtension } from '../storage/extensionStorage
 import { extensionManager } from './ExtensionManager';
 import { settingsStorage } from '../storage/ProvidersStorage';
 import { scheduleWhenIdle } from '../performance/idleWork';
+import { notificationService } from './Notification';
 
 export interface UpdateInfo {
   provider: ProviderExtension;
@@ -155,6 +156,17 @@ class UpdateProvidersService {
     const failed: ProviderExtension[] = [];
 
     try {
+      // Vega parity: show a progress notification while auto-updating.
+      if (options?.automatic && providers.length > 0) {
+        notificationService
+          .showUpdateProgress(
+            'Updating Providers',
+            `Updating ${providers.length} provider${providers.length > 1 ? 's' : ''}...`,
+            { max: 100, current: 0, indeterminate: true },
+          )
+          .catch(() => {});
+      }
+
       for (const provider of providers) {
         if (options?.automatic && !settingsStorage.isProviderAutoUpdateEnabled()) break;
         const success = await this.updateProvider(provider, options);
@@ -163,6 +175,31 @@ class UpdateProvidersService {
           updated.push(provider);
         } else {
           failed.push(provider);
+        }
+      }
+
+      // Vega parity: surface an automatic-update result as a system
+      // notification (progress cancelled, completion posted).
+      if (options?.automatic) {
+        notificationService.cancelNotification('updateProgress').catch(() => {});
+        if (updated.length > 0 || failed.length > 0) {
+          let title = '';
+          let body = '';
+          if (updated.length > 0 && failed.length === 0) {
+            title = 'Providers Updated Successfully';
+            body = `${updated.length} provider${updated.length > 1 ? 's' : ''} updated: ${updated
+              .map((p) => p.display_name)
+              .join(', ')}`;
+          } else if (updated.length > 0 && failed.length > 0) {
+            title = 'Providers Update Complete';
+            body = `${updated.length} updated, ${failed.length} failed`;
+          } else {
+            title = 'Provider Update Failed';
+            body = `Failed to update ${failed.length} provider${failed.length > 1 ? 's' : ''}`;
+          }
+          notificationService
+            .displayUpdateNotification({ id: 'providers-updated', title, body })
+            .catch(() => {});
         }
       }
 
@@ -185,16 +222,29 @@ class UpdateProvidersService {
     return false;
   }
 
+  private runAutoUpdate(): void {
+    if (!settingsStorage.isProviderAutoUpdateEnabled()) return;
+    scheduleWhenIdle(() => {
+      this.checkForUpdates()
+        .then((updates) => {
+          const available = updates.filter((u) => u.hasUpdate);
+          if (available.length === 0) return;
+          return this.updateProviders(
+            available.map((u) => u.provider),
+            { automatic: true },
+          );
+        })
+        .catch(() => {});
+    });
+  }
+
   startPeriodicUpdateCheck(): void {
     if (this.updateCheckInterval) return;
+    // Vega parity: check immediately on startup, then every 6h in the
+    // background. Without the immediate call the first check was 6h away.
+    this.runAutoUpdate();
     this.updateCheckInterval = setInterval(() => {
-      if (settingsStorage.isProviderAutoUpdateEnabled()) {
-        scheduleWhenIdle(() => {
-          this.checkForUpdates()
-            .then(updates => this.updateProviders(updates.map(u => u.provider), { automatic: true }))
-            .catch(() => {});
-        });
-      }
+      this.runAutoUpdate();
     }, this.updateCheckIntervalMs);
   }
 

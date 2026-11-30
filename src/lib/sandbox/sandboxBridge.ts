@@ -23,7 +23,7 @@ interface PendingInvoke {
   signal?: AbortSignal;
 }
 
-const noopRelease = () => {};
+const noopRelease = () => { };
 
 const randomToken = (): string => {
   let token = '';
@@ -302,10 +302,10 @@ class SandboxBridge {
 
 let onStateSaved:
   | ((
-      providerValue: string,
-      author: string,
-      state: Record<string, unknown>,
-    ) => void)
+    providerValue: string,
+    author: string,
+    state: Record<string, unknown>,
+  ) => void)
   | null = null;
 
 export const setSandboxStateHandler = (

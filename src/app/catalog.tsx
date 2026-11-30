@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from '../lib/navigation/navShim';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
