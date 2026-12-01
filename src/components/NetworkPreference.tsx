@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, ToastAndroid, View } from 'react-native';
 import { useApp, useTheme } from '../context/AppContext';
 import { DropdownField } from './DropdownField';
 import { M3_TYPE, radii, spacing } from '../theme';
@@ -65,9 +65,26 @@ export function NetworkPreference() {
         icon="cloud-outline"
         value={settings.warpEnabled}
         port={warpPort}
-        onValueChange={(value) => {
+        onValueChange={async (value) => {
           updateSettings({ warpEnabled: value, ...(value ? { byeDpiEnabled: false } : {}) });
-          void toggleWarp(value);
+          // Vega parity: connecting → connected(port) → disconnected toasts.
+          try {
+            if (value) ToastAndroid.show('Connecting to Cloudflare WARP...', ToastAndroid.SHORT);
+            const res = await toggleWarp(value);
+            if (value && res.running) {
+              setWarpPort(res.port);
+              ToastAndroid.show(`WARP connected (Port ${res.port})`, ToastAndroid.SHORT);
+            } else if (!value) {
+              setWarpPort(undefined);
+              ToastAndroid.show('WARP disconnected', ToastAndroid.SHORT);
+            } else {
+              ToastAndroid.show('WARP failed to connect', ToastAndroid.SHORT);
+            }
+          } catch (e: any) {
+            updateSettings({ warpEnabled: false });
+            setWarpPort(undefined);
+            ToastAndroid.show(`WARP error: ${e?.message || 'Failed to connect'}`, ToastAndroid.LONG);
+          }
         }}
       />
       <View style={[styles.divider, { backgroundColor: colors.border }]} />
@@ -77,9 +94,26 @@ export function NetworkPreference() {
         icon="shield-half-outline"
         value={settings.byeDpiEnabled}
         port={byeDpiPort}
-        onValueChange={(value) => {
+        onValueChange={async (value) => {
           updateSettings({ byeDpiEnabled: value, ...(value ? { warpEnabled: false } : {}) });
-          void toggleByeDpi(value, args);
+          // Vega parity: starting → connected(port) → stopped toasts.
+          try {
+            if (value) ToastAndroid.show('Starting ByeDPI...', ToastAndroid.SHORT);
+            const res = await toggleByeDpi(value, args);
+            if (value && res.running) {
+              setByeDpiPort(res.port);
+              ToastAndroid.show(`ByeDPI connected (Port ${res.port})`, ToastAndroid.SHORT);
+            } else if (!value) {
+              setByeDpiPort(undefined);
+              ToastAndroid.show('ByeDPI stopped', ToastAndroid.SHORT);
+            } else {
+              ToastAndroid.show('ByeDPI failed to start', ToastAndroid.SHORT);
+            }
+          } catch (e: any) {
+            updateSettings({ byeDpiEnabled: false });
+            setByeDpiPort(undefined);
+            ToastAndroid.show(`ByeDPI error: ${e?.message || 'Failed to start'}`, ToastAndroid.LONG);
+          }
         }}
       />
       <View style={styles.argsToggleWrap}>
@@ -243,10 +277,10 @@ function ConnectionToggleRow({
       <View style={styles.textWrap}>
         <View style={styles.titleRow}>
           <Text style={[M3_TYPE.titleMedium, { color: colors.text }]}>{title}</Text>
-          {value ? (
+          {value && port ? (
             <View style={[styles.activeBadge, { backgroundColor: accent.soft }]}>
               <Text style={[M3_TYPE.labelSmall, { color: accent.color, fontSize: 10 }]}>
-                {port ? `Active :${port}` : 'Active'}
+                {`Active :${port}`}
               </Text>
             </View>
           ) : null}

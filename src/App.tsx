@@ -6,11 +6,14 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { enableFreeze, enableScreens } from 'react-native-screens';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_700Bold } from '@expo-google-fonts/inter';
 import { AppProvider, useApp, useTheme } from './context/AppContext';
 import { ProviderLibraryProvider } from './context/ProviderLibraryContext';
 import { ProviderSandboxHost } from './components/ProviderSandboxHost';
 import { WafWebViewDialog } from './components/WafWebViewDialog';
+import VerificationConsentDialog from './components/VerificationConsentDialog';
+import { loadVerificationWindowPolicy } from './lib/services/verificationConsentStore';
 import { BottomNav } from './components/BottomNav';
 import { isTV } from './lib/tv/constants';
 import { syncByeDpiSettings } from './lib/services/byeDpiService';
@@ -39,6 +42,18 @@ import Catalog from './app/catalog';
 import LocalContent from './app/local-content';
 import Providers from './app/providers';
 import Player from './app/player';
+import WebviewScreen from './app/webview';
+import SettingsAbout from './app/settings/about';
+import SettingsAppearance from './app/settings/appearance';
+import SettingsData from './app/settings/data';
+import SettingsPlayer from './app/settings/player';
+import SettingsPreferences from './app/settings/preferences';
+
+// Vega parity: enable native screens + freeze so inactive tabs are frozen
+// (JS paused) instead of running in the background. Without this, freezeOnBlur
+// is a no-op and background tabs keep re-rendering/timers → tab-switch jank.
+enableScreens(true);
+enableFreeze(true);
 
 const Tab = createBottomTabNavigator<TabStackParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -103,6 +118,11 @@ function SettingsStackScreen() {
     <SettingsStack.Navigator screenListeners={navigationWorkListeners} screenOptions={stackScreenOptions}>
       <SettingsStack.Screen name="Settings" component={Settings} />
       <SettingsStack.Screen name="Extensions" component={Providers} />
+      <SettingsStack.Screen name="Appearance" component={SettingsAppearance} />
+      <SettingsStack.Screen name="PlayerSettings" component={SettingsPlayer} />
+      <SettingsStack.Screen name="Preferences" component={SettingsPreferences} />
+      <SettingsStack.Screen name="DataManagement" component={SettingsData} />
+      <SettingsStack.Screen name="About" component={SettingsAbout} />
     </SettingsStack.Navigator>
   );
 }
@@ -120,17 +140,15 @@ function TabStack() {
   return (
     <Tab.Navigator
       screenListeners={navigationWorkListeners}
-      detachInactiveScreens
-      tabBar={(props) => {
-        const activeRoute = props.state.routes[props.state.index]?.name ?? 'HomeStack';
-        return <BottomNav active={TAB_KEY_MAP[activeRoute] ?? 'index'} />;
-      }}
+      tabBar={(props) => <BottomNav {...props} />}
       screenOptions={{
         headerShown: false,
         freezeOnBlur: true,
-        // Vega parity: 'fade' (not the default 'shift') so rapid tab taps never
-        // slide a blank white scene in. sceneStyle paints the theme background
-        // behind every scene, killing the white flash on fast switching.
+        // Keep every tab mounted (lazy:false) and its native view attached
+        // (detachInactiveScreens defaults to false here) so switching is
+        // instant — no first-mount or re-attach jank. freezeOnBlur still pauses
+        // inactive JS to save CPU/battery.
+        lazy: false,
         animation: 'fade',
         popToTopOnBlur: false,
         tabBarHideOnKeyboard: true,
@@ -161,6 +179,8 @@ function RootShell() {
     updateProvidersService.startPeriodicUpdateCheck();
     // Ensure notification permission so update notifications can be shown.
     notificationService.requestPermission().catch(() => {});
+    // Vega parity: hydrate the provider-verification consent policy.
+    loadVerificationWindowPolicy().catch(() => {});
   }, [ready]);
 
   if (!fontsLoaded || !ready) {
@@ -172,10 +192,12 @@ function RootShell() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ProviderSandboxHost />
       <WafWebViewDialog />
+      <VerificationConsentDialog />
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator screenListeners={navigationWorkListeners} screenOptions={stackScreenOptions}>
           <Stack.Screen name="TabStack" component={TabStack} />
           <Stack.Screen name="Player" component={Player} options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+          <Stack.Screen name="Webview" component={WebviewScreen} options={{ animation: 'slide_from_right' }} />
         </Stack.Navigator>
       </NavigationContainer>
     </>

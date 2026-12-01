@@ -27,6 +27,7 @@ import {
   dismissWafOperations,
   wafCancelledError,
 } from '../lib/services/wafSession';
+import { authorizeVerification } from '../lib/services/verificationConsentStore';
 import { useTheme } from '../context/AppContext';
 import { radii, spacing } from '../theme';
 
@@ -127,7 +128,7 @@ export function WafWebViewDialog() {
   }, []);
 
   useEffect(() => {
-    globalThis.__astraOpenWebView = (
+    globalThis.__astraOpenWebView = async (
       url: string,
       options?: OpenWebViewOptions,
       author?: string,
@@ -135,10 +136,16 @@ export function WafWebViewDialog() {
       providerValue?: string,
     ): Promise<OpenWebViewResult> => {
       if (scope?.aborted) {
-        return Promise.reject(new Error('Provider request aborted'));
+        throw new Error('Provider request aborted');
       }
       if (!canPromptWaf(scope)) {
-        return Promise.reject(wafCancelledError());
+        throw wafCancelledError();
+      }
+      // Vega parity: no website window is opened until the user consents.
+      const provider = providerValue || providerAuthor(author) || 'This provider';
+      await authorizeVerification(provider, url, scope);
+      if (!canPromptWaf(scope)) {
+        throw wafCancelledError();
       }
       return new Promise<OpenWebViewResult>((resolve, reject) => {
         enqueueRequest({
@@ -173,6 +180,9 @@ export function WafWebViewDialog() {
   const webViewRef = useRef<any>(null);
   const settledRef = useRef(false);
   const resolvedIdRef = useRef<number | null>(null);
+  // Vega parity: only settle on an html capture after the user taps Done (or a
+  // data/token solution arrives). The onLoad capture must NOT auto-close.
+  const pendingResolveRef = useRef(false);
   const htmlRef = useRef('');
   const cookiesStringRef = useRef('');
   const cookieMapRef = useRef<Record<string, string>>({});
@@ -280,11 +290,16 @@ export function WafWebViewDialog() {
 
   const resolveWithCapture = useCallback(() => {
     if (!activeRequest || settledRef.current) return;
+    pendingResolveRef.current = true;
+    // Best-effort fresh capture, then settle right away so tapping Verify/Done
+    // closes the card immediately (Vega parity). The onLoad capture already
+    // populated htmlRef/cookieMapRef, so we have a valid response regardless.
     try {
       webViewRef.current?.injectJavaScript(`${seedScript}\n${buildCaptureScript()}`);
     } catch {
-      settleActiveRequest(activeRequest);
+      // ignore — settle with what we already have
     }
+    settleActiveRequest(activeRequest);
   }, [activeRequest, seedScript, settleActiveRequest]);
 
   const cancelActiveRequest = useCallback(
@@ -311,6 +326,7 @@ export function WafWebViewDialog() {
   useEffect(() => {
     settledRef.current = false;
     resolvedIdRef.current = null;
+    pendingResolveRef.current = false;
     htmlRef.current = '';
     cookiesStringRef.current = '';
     cookieMapRef.current = {};
@@ -335,16 +351,14 @@ export function WafWebViewDialog() {
       setPreparing(false);
     }, 120);
 
-    const onAbort = () => {
-      cancelActiveRequest(false);
-    };
-    activeRequest?.scope?.addEventListener('abort', onAbort, { once: true });
-
+    // Vega parity: do NOT cancel the WebView when the provider's abort signal
+    // fires. The provider request can time out while the user is still solving
+    // the challenge; tying the dialog to that signal made it vanish on its own.
+    // The dialog closes only on its own timeoutMs (if any) or user action.
     return () => {
       clearTimeout(prepTimer);
-      activeRequest?.scope?.removeEventListener('abort', onAbort);
     };
-  }, [activeId, activeAuthor, activeUrl, activeRequest?.scope, cancelActiveRequest]);
+  }, [activeId, activeAuthor, activeUrl]);
 
   useEffect(() => {
     if (!activeRequest?.timeoutMs || activeRequest.timeoutMs <= 0) {
@@ -405,8 +419,24 @@ export function WafWebViewDialog() {
             setWebViewUserAgentState({ id: activeRequest.id, ua: msg.userAgent });
           }
           if (msg.__waf) {
-            htmlRef.current = typeof msg.html === 'string' ? msg.html : '';
-            settleActiveRequest(activeRequest);
+            // A real solution payload settles immediately.
+            if (msg.data !== undefined || msg.token !== undefined) {
+              const payload = msg.data !== undefined ? msg.data : msg.token;
+              htmlRef.current =
+                typeof payload === 'string' ? payload : JSON.stringify(payload);
+              settleActiveRequest(activeRequest);
+              return;
+            }
+            // Otherwise this is the onLoad/Done html capture: store it, and only
+            // settle if the user already tapped Done (pendingResolve). The initial
+            // onLoad capture must NOT close the dialog on its own.
+            if (typeof msg.html === 'string') {
+              htmlRef.current = msg.html;
+              if (pendingResolveRef.current) {
+                pendingResolveRef.current = false;
+                settleActiveRequest(activeRequest);
+              }
+            }
           } else if (msg.__wafCookie) {
             resolveWithCapture();
           }
@@ -437,7 +467,7 @@ export function WafWebViewDialog() {
                 {activeRequest.description ||
                   (activeRequest.waitForCookie
                     ? `Waiting for verification cookie "${activeRequest.waitForCookie}"…`
-                    : 'Complete any challenge below if prompted, then tap Done.')}
+                    : 'Complete the challenge below, then tap Done.')}
               </Text>
             </View>
             <Pressable

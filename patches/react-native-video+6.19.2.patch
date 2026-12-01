@@ -4339,3 +4339,104 @@ new file mode 100644
 +        return notificationPlayerId;
 +    }
 +}
+
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactVideoPackage.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactVideoPackage.kt
+index fa5d842..ad00f51 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactVideoPackage.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactVideoPackage.kt
+@@ -14,7 +14,8 @@ class ReactVideoPackage(private val config: ReactExoplayerConfig? = null) : Reac
+     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
+         listOf(
+             VideoDecoderInfoModule(reactContext),
+-            VideoManagerModule(reactContext)
++            VideoManagerModule(reactContext),
++            VideoDecoderModule(reactContext)
+         )
+ 
+     // Deprecated RN 0.47
+@@ -24,4 +25,4 @@ class ReactVideoPackage(private val config: ReactExoplayerConfig? = null) : Reac
+         val effectiveConfig = config ?: DefaultReactExoplayerConfig(reactContext)
+         return listOf(ReactExoplayerViewManager(effectiveConfig))
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoDecoderModule.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoDecoderModule.kt
+new file mode 100644
+--- /dev/null
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/VideoDecoderModule.kt
+@@ -0,0 +1,74 @@
++package com.brentvatne.react
++
++import com.brentvatne.exoplayer.ReactExoplayerView
++import com.facebook.react.bridge.Arguments
++import com.facebook.react.bridge.Promise
++import com.facebook.react.bridge.ReactApplicationContext
++import com.facebook.react.bridge.ReactContextBaseJavaModule
++import com.facebook.react.bridge.ReactMethod
++import com.facebook.react.bridge.UiThreadUtil
++import com.facebook.react.uimanager.UIManagerHelper
++import com.facebook.react.uimanager.common.UIManagerType
++
++/**
++ * JS bridge for switching the on-screen video between hardware and software
++ * decoding (Vega parity: NativeModules.VideoDecoder.setMode / getStatus).
++ *
++ * setMode resolves {mode, restarting}: `restarting` is true when a new decoder
++ * was actually brought up (the player was released + re-inited at the saved
++ * position); false when the requested decoder is unavailable or already active.
++ */
++class VideoDecoderModule(reactContext: ReactApplicationContext?) : ReactContextBaseJavaModule(reactContext) {
++
++    override fun getName(): String = REACT_CLASS
++
++    private fun performOnPlayerView(reactTag: Int, callback: (ReactExoplayerView?) -> Unit) {
++        UiThreadUtil.runOnUiThread {
++            try {
++                val uiManager = UIManagerHelper.getUIManager(
++                    reactApplicationContext,
++                    if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) UIManagerType.FABRIC else UIManagerType.DEFAULT
++                )
++                val view = uiManager?.resolveView(reactTag)
++                if (view is ReactExoplayerView) {
++                    callback(view)
++                } else {
++                    callback(null)
++                }
++            } catch (e: Exception) {
++                callback(null)
++            }
++        }
++    }
++
++    @ReactMethod
++    fun setMode(reactTag: Int, mode: String, promise: Promise) {
++        performOnPlayerView(reactTag) { view ->
++            if (view == null) {
++                promise.resolve(null)
++                return@performOnPlayerView
++            }
++            try {
++                val changed = view.setVideoDecoderMode(mode)
++                val status = view.getVideoDecoderStatus()
++                val map = Arguments.createMap()
++                map.putString("mode", status.getString("mode"))
++                map.putBoolean("restarting", changed)
++                promise.resolve(map)
++            } catch (e: Exception) {
++                promise.resolve(null)
++            }
++        }
++    }
++
++    @ReactMethod
++    fun getStatus(reactTag: Int, promise: Promise) {
++        performOnPlayerView(reactTag) { view ->
++            promise.resolve(view?.getVideoDecoderStatus())
++        }
++    }
++
++    companion object {
++        private const val REACT_CLASS = "VideoDecoder"
++    }
++}

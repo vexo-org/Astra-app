@@ -1,6 +1,6 @@
-import { useRouter } from '../lib/navigation/navShim';
 import { memo, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, findNodeHandle } from 'react-native';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -26,15 +26,24 @@ type Item = {
   label: string;
   icon: AnimatedTabIconName;
   href: string;
+  route: string;
 };
 
 const ITEMS: Item[] = [
-  { key: 'index', label: 'Home', icon: 'home', href: '/' },
-  { key: 'search', label: 'Search', icon: 'search', href: '/search' },
-  { key: 'library', label: 'Library', icon: 'watchlist', href: '/library' },
-  { key: 'downloads', label: 'Downloads', icon: 'download', href: '/downloads' },
-  { key: 'settings', label: 'Settings', icon: 'settings', href: '/settings' },
+  { key: 'index', label: 'Home', icon: 'home', href: '/', route: 'HomeStack' },
+  { key: 'search', label: 'Search', icon: 'search', href: '/search', route: 'SearchStack' },
+  { key: 'library', label: 'Library', icon: 'watchlist', href: '/library', route: 'WatchListStack' },
+  { key: 'downloads', label: 'Downloads', icon: 'download', href: '/downloads', route: 'DownloadsStack' },
+  { key: 'settings', label: 'Settings', icon: 'settings', href: '/settings', route: 'SettingsStack' },
 ];
+
+const KEY_FOR_ROUTE: Record<string, TabKey> = {
+  HomeStack: 'index',
+  SearchStack: 'search',
+  WatchListStack: 'library',
+  DownloadsStack: 'downloads',
+  SettingsStack: 'settings',
+};
 
 export const NavButton = memo(function NavButton({
   item,
@@ -112,24 +121,24 @@ export const NavButton = memo(function NavButton({
   );
 });
 
-export function BottomNav({ active = 'index' }: { active?: TabKey }) {
+export function BottomNav({ state, navigation }: BottomTabBarProps) {
   const { colors, accent } = useTheme();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   useEffect(() => () => {}, []);
 
-  // Keep the TV navigation store's active tab in sync so D-pad right targets
-  // the visible screen's saved focus handle.
+  const focusedKey = KEY_FOR_ROUTE[state.routes[state.index]?.name] ?? 'index';
+
+  // TV: keep the navigation store's active tab in sync (D-pad right target).
   useEffect(() => {
-    if (isTV) tvNavigationStore.setActiveTabKey(active);
-  }, [active]);
+    if (isTV) tvNavigationStore.setActiveTabKey(focusedKey);
+  }, [focusedKey]);
 
+  // Vega parity: switch tabs directly via the tab navigator (no URL shim /
+  // nested self-navigation roundtrip) for an instant, native tab switch.
   const handlePress = (item: Item) => {
-    router.navigate(item.href as any);
+    navigation.navigate(item.route as never);
   };
-
-  const focusedKey = active;
 
   // TV: left navigation rail (vertical, full height) — mirrors Vega.
   if (isTV) {

@@ -230,6 +230,9 @@ export function useRNVPlayer(options?: {
     maxResolution: null as RNVPlayerTrackSize | null,
   });
 
+  // Throttle onProgress state writes to ~1Hz (refs stay live every tick).
+  const lastProgressStateRef = useRef(0);
+
   useEffect(() => {
     live.current.paused = paused;
     live.current.rate = rate;
@@ -365,27 +368,48 @@ export function useRNVPlayer(options?: {
   const onProgress = useCallback(
     (e: any) => {
       const t = e?.currentTime ?? 0;
-      setCurrentTime(t);
+      // Keep the live mirror fresh every tick so player.currentTime getters are
+      // accurate, but THROTTLE the React state writes to ~1Hz. onProgress fires
+      // at progressUpdateIntervalMs (250ms = 4Hz); pushing that into state
+      // re-rendered the entire ~3000-line player screen 4x/second, which starved
+      // the JS thread and made every button press feel laggy. Vega does the same
+      // (refs are live, setState only when the displayed value changes).
       live.current.currentTime = t;
-      const seekable = e?.seekableDuration ?? 0;
-      const playable = e?.playableDuration ?? 0;
-      // Progressive streams (e.g. an MKV served over R2) often report duration
-      // as 0 in onLoad because the container header isn't read yet, but the
-      // real total becomes known as playback progresses via seekableDuration.
-      // Vega does the same (liveTimeline.playbackTimeline uses seekableDuration).
-      // Keep the largest known duration so the seek bar can show total time.
-      const known = Number.isFinite(seekable) && seekable > 0
-        ? seekable
-        : Number.isFinite(playable) && playable > 0
-          ? playable
-          : 0;
-      if (known > live.current.duration) {
-        live.current.duration = known;
-        setDuration(known);
+      const now = Date.now();
+      if (now - lastProgressStateRef.current >= 1000) {
+        lastProgressStateRef.current = now;
+        setCurrentTime(t);
+        const seekable = e?.seekableDuration ?? 0;
+        const playable = e?.playableDuration ?? 0;
+        // Progressive streams (e.g. an MKV served over R2) often report duration
+        // as 0 in onLoad because the container header isn't read yet, but the
+        // real total becomes known as playback progresses via seekableDuration.
+        // Vega does the same (liveTimeline.playbackTimeline uses seekableDuration).
+        // Keep the largest known duration so the seek bar can show total time.
+        const known = Number.isFinite(seekable) && seekable > 0
+          ? seekable
+          : Number.isFinite(playable) && playable > 0
+            ? playable
+            : 0;
+        if (known > live.current.duration) {
+          live.current.duration = known;
+          setDuration(known);
+        }
+        const bp = playable > 0 ? playable : seekable;
+        setBufferedPosition(bp);
+        live.current.bufferedPosition = bp;
+      } else {
+        // Still keep the duration/buffered mirrors current without re-rendering.
+        const seekable = e?.seekableDuration ?? 0;
+        const playable = e?.playableDuration ?? 0;
+        const known = Number.isFinite(seekable) && seekable > 0
+          ? seekable
+          : Number.isFinite(playable) && playable > 0
+            ? playable
+            : 0;
+        if (known > live.current.duration) live.current.duration = known;
+        live.current.bufferedPosition = playable > 0 ? playable : seekable;
       }
-      const bp = playable > 0 ? playable : seekable;
-      setBufferedPosition(bp);
-      live.current.bufferedPosition = bp;
       // Carry duration along so the player screen's local duration state (which
       // is only set once from onLoad's statusChange) stays in sync.
       emit('timeUpdate', { currentTime: t, duration: live.current.duration });
@@ -717,45 +741,68 @@ export function useRNVPlayer(options?: {
   };
 }
 
-/**
- * react-native-video decoder switching via the native VideoDecoder module
- * (patched into react-native-video by patches/react-native-video+6.19.2.patch).
- *
- * Returns the new mode on success, or null if the switch could not happen
- * (e.g. no video loaded yet, or the requested decoder can't handle the format).
- */
-export async function setVideoDecoderMode(
-  videoRef: VideoRef | null,
-  mode: 'hardware' | 'software',
-): Promise<'hardware' | 'software' | null> {
-  if (!videoRef) return null;
-  // react-native-video's ref is an imperative handle (seek/pause/...), not a
-  // host component, so findNodeHandle on it throws "not a ReactComponent".
-  // The handle exposes getAnimatableRef() returning the actual native view ref.
-  let tag: number | null | undefined = null;
+export interface VideoDecoderStatus {
+  mode: 'hardware' | 'software';
+  /** True when a new decoder was actually brought up (player restarted). */
+  restarting: boolean;
+}
+
+export function resolveVideoTag(videoRef: VideoRef): number | null | undefined {
   try {
-    const handle = videoRef as unknown as {
-      getAnimatableRef?: () => unknown;
-    };
+    const handle = videoRef as unknown as { getAnimatableRef?: () => unknown };
     const nativeRef =
       typeof handle.getAnimatableRef === 'function'
         ? handle.getAnimatableRef()
         : null;
-    if (nativeRef) {
-      tag = findNodeHandle(nativeRef as object);
-    } else {
-      tag = findNodeHandle(videoRef as unknown as object);
-    }
+    return nativeRef
+      ? findNodeHandle(nativeRef as object)
+      : findNodeHandle(videoRef as unknown as object);
   } catch {
     return null;
   }
+}
+
+/**
+ * react-native-video decoder switching via the native VideoDecoder module
+ * (NativeModules.VideoDecoder.setMode / getStatus), exactly like Vega.
+ *
+ * Returns the actual mode + whether the player restarted, or null if the switch
+ * could not happen (e.g. no video loaded yet).
+ */
+export async function setVideoDecoderMode(
+  videoRef: VideoRef | null,
+  mode: 'hardware' | 'software',
+): Promise<VideoDecoderStatus | null> {
+  if (!videoRef) return null;
+  const tag = resolveVideoTag(videoRef);
   if (tag == null) return null;
   const mod = NativeModules.VideoDecoder;
   if (!mod?.setMode) return null;
   try {
     const status = await mod.setMode(tag, mode);
-    const actual = status?.mode === 'software' ? 'software' : 'hardware';
-    return actual;
+    if (!status) return null;
+    return {
+      mode: status.mode === 'software' ? 'software' : 'hardware',
+      restarting: !!status.restarting,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Read the decoder the view is actually using (Vega refreshDecoderStatus). */
+export async function getVideoDecoderMode(
+  videoRef: VideoRef | null,
+): Promise<'hardware' | 'software' | null> {
+  if (!videoRef) return null;
+  const tag = resolveVideoTag(videoRef);
+  if (tag == null) return null;
+  const mod = NativeModules.VideoDecoder;
+  if (!mod?.getStatus) return null;
+  try {
+    const status = await mod.getStatus(tag);
+    if (!status) return null;
+    return status.mode === 'software' ? 'software' : 'hardware';
   } catch {
     return null;
   }

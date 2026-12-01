@@ -8,6 +8,7 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 export type RootStackParamList = {
   TabStack: { screen?: string; params?: any } | undefined;
   Player: { [key: string]: any };
+  Webview: { link: string };
 };
 
 export type TabStackParamList = {

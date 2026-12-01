@@ -35,6 +35,7 @@ import type { ContinueWatchingEntry } from '../types';
 import { providerManager } from '../lib/services/ProviderManager';
 import { cacheStorage } from '../lib/storage/storageService';
 import { isSafeExternalUrl } from '../lib/sandbox/urlGuard';
+import InfoStoryModal from '../screens/home/components/InfoStoryModal';
 import SeasonList from '../components/SeasonList';
 import { StatusBarScrim } from '../components/ui/StatusBarScrim';
 import { radii, spacing } from '../theme';
@@ -129,6 +130,7 @@ export default function DetailsScreen() {
   const [metaError, setMetaError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [providerSaved, setProviderSaved] = useState(false);
+  const [storyVisible, setStoryVisible] = useState(false);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
 
   const dynamicInfoAccentEnabled = data.settings.dynamicInfoAccent;
@@ -348,6 +350,7 @@ export default function DetailsScreen() {
           sourceLink: providerLink,
           type: cwEntry.type || 'movie',
           episodeTitle: cwEntry.episodeTitle,
+          positionSeconds: cwEntry.positionSeconds,
         },
       });
     };
@@ -363,6 +366,7 @@ export default function DetailsScreen() {
           sourceLink: providerLink,
           type,
           episodeTitle,
+          positionSeconds: 0,
         },
       });
     };
@@ -380,6 +384,7 @@ export default function DetailsScreen() {
           episodesMeta: list.length > 0 ? JSON.stringify(list) : undefined,
           type: 'episode',
           episodeTitle: ep.title,
+          positionSeconds: 0,
         },
       });
     };
@@ -714,7 +719,10 @@ export default function DetailsScreen() {
                     onPress={() => {
                       const url = info.webUrl?.trim();
                       if (!url) return;
+                      // Vega parity: open the provider website in-app.
                       if (isSafeExternalUrl(url)) {
+                        router.push({ pathname: '/webview', params: { link: url } });
+                      } else {
                         Linking.openURL(url).catch(() => {});
                       }
                     }}
@@ -735,14 +743,7 @@ export default function DetailsScreen() {
                   <InfoAction
                     icon="book-outline"
                     label="Explore"
-                    onPress={() => {
-                      const url = info.imdbId
-                        ? `https://www.imdb.com/title/${info.imdbId}`
-                        : `https://www.themoviedb.org/movie/${info.tmdbId}`;
-                      if (isSafeExternalUrl(url)) {
-                        Linking.openURL(url).catch(() => {});
-                      }
-                    }}
+                    onPress={() => setStoryVisible(true)}
                   />
                 ) : null}
                 <InfoAction
@@ -812,6 +813,16 @@ export default function DetailsScreen() {
             </TVFocusGuide>
           </Animated.View>
         )}
+        <InfoStoryModal
+          visible={storyVisible}
+          onClose={() => setStoryVisible(false)}
+          imdbId={info?.imdbId}
+          tmdbId={info?.tmdbId}
+          type={info?.type}
+          fallbackBackdrop={info?.poster ?? info?.image}
+          fallbackOverview={info?.synopsis}
+          fallbackTitle={info?.title}
+        />
       </View>
     );
   }
@@ -1097,6 +1108,16 @@ export default function DetailsScreen() {
         ) : null}
         <AppButton label="Remove from library" icon="trash-outline" variant="danger" onPress={confirmDelete} />
       </View>
+      <InfoStoryModal
+        visible={storyVisible}
+        onClose={() => setStoryVisible(false)}
+        imdbId={info?.imdbId}
+        tmdbId={info?.tmdbId}
+        type={item.kind}
+        fallbackBackdrop={item.posterUri}
+        fallbackOverview={info?.synopsis}
+        fallbackTitle={item.title}
+      />
     </AppScreen>
     </TVFocusGuide>
   );

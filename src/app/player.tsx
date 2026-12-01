@@ -35,13 +35,13 @@ import {
   ToastAndroid,
   useWindowDimensions,
 } from 'react-native';
+import { DeviceEventEmitter } from 'react-native';
 import ReanimatedAnimated, {
   useSharedValue,
   useAnimatedStyle,
   useAnimatedProps,
   withTiming,
 } from 'react-native-reanimated';
-// Vega pattern: animate the RNV `videoZoom` prop on Android (CSS transform does
 // not zoom the video surface there). On iOS the transform-based scale is used.
 const AnimatedVideo = ReanimatedAnimated.createAnimatedComponent(Video);
 import { AutoNextOverlay } from '../components/player/AutoNextOverlay';
@@ -63,7 +63,6 @@ import {dlnaService, type DlnaDevice} from '../lib/remote/dlnaService';
 import { TVFocusable, TVFocusPressable } from '../components/tv';
 import { useApp, useTheme } from '../context/AppContext';
 
-// Vega parity: on phone the center play button is a plain TouchableOpacity.
 // TVFocusPressable renders a focus-border View that shows a D-pad-style select
 // box on touch devices.
 const CenterPlayButton = isTV ? TVFocusPressable : TouchableOpacity;
@@ -99,8 +98,15 @@ import {
 } from '../lib/player/upNext';
 import type { EpisodeLink, SkipInterval, Stream } from '../lib/providers/types';
 import { providerManager } from '../lib/services/ProviderManager';
-import { setVideoDecoderMode, useRNVPlayer, type RNVPlayerTextTrack, type RNVPlayerVideoTrack } from '../lib/player/useRNVPlayer';
+import { getVideoDecoderMode, resolveVideoTag, setVideoDecoderMode, useRNVPlayer, type RNVPlayerTextTrack, type RNVPlayerVideoTrack } from '../lib/player/useRNVPlayer';
 import { throwIfProviderAborted } from '../lib/sandbox/abort';
+import {
+  decidePlaybackError,
+  isContainerParsingError,
+  markPlaybackLoaded,
+  NO_PLAYBACK_RETRY,
+  type PlaybackRetryState,
+} from '../lib/player/playbackErrorRetry';
 import { radii, spacing } from '../theme';
 
 const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.94)';
@@ -168,7 +174,34 @@ export default function PlayerScreen() {
 
   const [streams, setStreams] = useState<(Stream & { name?: string; server?: string })[]>([]);
   const [selectedStreamIndex, setSelectedStreamIndex] = useState(0);
-  // Vega pattern: processedStreamUrl set immediately from resolved link so video starts without blocking UI
+  // Refs so the (stable) player status listener reads the current server without
+  // re-subscribing on every switch (avoids a stale-closure wrong-server switch).
+  const streamsRef = useRef(streams);
+  streamsRef.current = streams;
+  const selectedStreamIndexRef = useRef(selectedStreamIndex);
+  selectedStreamIndexRef.current = selectedStreamIndex;
+  // Player ref (assigned once the player exists below) so selectStream can read
+  // the live position without a use-before-declaration of `player`.
+  const playerRef = useRef<{ currentTime: number } | null>(null);
+  // until the new stream resolves (directSourceUri falls back to the new
+  // activeStream.link). Without this the player kept the old stream with no
+  // loading indicator.
+  const selectStream = useCallback((index: number) => {
+    // (that is the full-screen initial-load hourglass). Streams are already
+    // resolved, so we set processedStreamUrl to the chosen server's direct link;
+    // the video swaps in place while the small in-player buffering indicator shows.
+    const next = streamsRef.current[index];
+    // Carry the live position so a server change continues where it was, not
+    const live = playerRef.current?.currentTime ?? 0;
+    carriedPositionRef.current =
+      Number.isFinite(live) && live > 5 ? live : carriedPositionRef.current;
+    setStreamError(null);
+    setIsResolvingStream(false);
+    setIsBuffering(true);
+    playbackRetryRef.current = NO_PLAYBACK_RETRY;
+    setSelectedStreamIndex(index);
+    setProcessedStreamUrl(next?.link || '');
+  }, []);
   const [processedStreamUrl, setProcessedStreamUrl] = useState<string>('');
   const [isResolvingStream, setIsResolvingStream] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -177,9 +210,40 @@ export default function PlayerScreen() {
   const loadingOpacity = useSharedValue(0);
   const loadingScale = useSharedValue(0);
 
+  const lockButtonTranslateY = useSharedValue(-150);
+  const lockButtonOpacity = useSharedValue(0);
+  const lockButtonStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: lockButtonTranslateY.value }],
+    opacity: lockButtonOpacity.value,
+  }));
+
   const [showControls, setShowControls] = useState(true);
   const [controlsVisibleAt, setControlsVisibleAt] = useState(() => Date.now());
   const [screenLocked, setScreenLocked] = useState(false);
+  // the screen shows it for a few seconds (handleLockedScreenTap).
+  const [showUnlockButton, setShowUnlockButton] = useState(false);
+  const unlockButtonTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const togglePlayerLock = useCallback(() => {
+    setScreenLocked((prev) => {
+      const next = !prev;
+      setShowUnlockButton(false);
+      if (unlockButtonTimerRef.current) {
+        clearTimeout(unlockButtonTimerRef.current);
+        unlockButtonTimerRef.current = null;
+      }
+      if (!next) setShowControls(true);
+      return next;
+    });
+  }, []);
+  const handleLockedScreenTap = useCallback(() => {
+    if (showUnlockButton) {
+      setShowUnlockButton(false);
+      return;
+    }
+    setShowUnlockButton(true);
+    if (unlockButtonTimerRef.current) clearTimeout(unlockButtonTimerRef.current);
+    unlockButtonTimerRef.current = setTimeout(() => setShowUnlockButton(false), 10000);
+  }, [showUnlockButton]);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [sheetType, setSheetType] = useState<SettingsTab>('playback');
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
@@ -200,7 +264,14 @@ export default function PlayerScreen() {
   const [currentTime, setCurrentTime] = useState(0);
   const [bufferedPosition, setBufferedPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const playbackRetryRef = useRef(0);
+  const playbackRetryRef = useRef<PlaybackRetryState>(NO_PLAYBACK_RETRY);
+  // Retry counter for the initial provider getStream() resolution (separate
+  // from per-stream playback retries).
+  const resolveRetryRef = useRef(0);
+  // Stream whose links were last refreshed after its reload failed, so we only
+  const linkRefreshRef = useRef<unknown>(null);
+  // Live position carried across a server switch so playback continues where it
+  const carriedPositionRef = useRef<number | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [videoRange, setVideoRange] = useState<'sdr' | 'hlg' | 'pq'>('sdr');
 
@@ -225,8 +296,13 @@ export default function PlayerScreen() {
   const [decoderMode, setDecoderMode] = useState<'hardware' | 'software'>('hardware');
   const [decoderToast, setDecoderToast] = useState<string | null>(null);
   const decoderModeRef = useRef<'hardware' | 'software'>('hardware');
+  const decoderRestartRef = useRef(false);
+  const decoderSwitchBusyRef = useRef(false);
+  const manualDecoderModeRef = useRef<'hardware' | 'software' | null>(null);
 
   useEffect(() => { decoderModeRef.current = decoderMode; }, [decoderMode]);
+  // Reset the manual-switch guard whenever the stream changes.
+  useEffect(() => { manualDecoderModeRef.current = null; }, [selectedStreamIndex]);
 
   const [subtitleDelayMs, setSubtitleDelayMs] = useState(data.settings.subtitleDelayMs ?? 0);
   const [audioDelayMs, setAudioDelayMs] = useState(data.settings.audioDelayMs ?? 0);
@@ -265,7 +341,6 @@ export default function PlayerScreen() {
   const [activeExternalSubtitleId, setActiveExternalSubtitleId] = useState<string | null>(null);
   const [subtitleTracks, setSubtitleTracks] = useState<RNVPlayerTextTrack[]>([]);
   const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<RNVPlayerTextTrack | null>(null);
-  // Vega parity (useStreamResumePosition): the saved resume position is
   // captured once per stream into a ref and applied a single time when the
   // stream is ready (duration known). No "Resume?" card, no re-seek loop.
   const initialResumeRef = useRef<number>(0);
@@ -279,7 +354,6 @@ export default function PlayerScreen() {
 
   const [subtitleSearchQuery, setSubtitleSearchQuery] = useState<string>(params.title || media?.title || '');
 
-  // Vega: autofill subtitle search query from media title when media changes
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setSubtitleSearchQuery(params.title || media?.title || '');
@@ -307,7 +381,18 @@ export default function PlayerScreen() {
     : undefined;
 
   const activeStream = streams[selectedStreamIndex];
-  // Vega: directSourceUri is the only gate for video rendering
+  // Refs so the stable player status listener reads current values without
+  // re-subscribing (avoids stale-closure wrong-server decisions).
+  const activeStreamRef = useRef(activeStream);
+  activeStreamRef.current = activeStream;
+  // Last source object handed to the native player, so a transient error can
+  // reload the SAME stream at a position without re-fetching from the provider.
+  const currentSourceRef = useRef<{
+    uri: string;
+    headers?: Record<string, string>;
+    type?: string;
+    metadata?: { title?: string; subtitle?: string; artist?: string };
+  } | null>(null);
   const directSourceUri = !isProviderMode
     ? episode?.source.uri ?? media?.source.uri
     : processedStreamUrl || activeStream?.link;
@@ -332,7 +417,6 @@ export default function PlayerScreen() {
     [activeEpisodes, currentEpisodeId],
   );
 
-  // Vega parity: track online (provider) playback into Continue Watching.
   // Key the entry by the CONTENT page (sourceLink), not the episode link, so a
   // series has one entry whose infoUrl always resolves to full details.
   const contentLink = params.sourceLink?.trim() || providerLink;
@@ -411,8 +495,43 @@ export default function PlayerScreen() {
     progressUpdateIntervalMs: 250,
     playInBackground: data.settings.backgroundPlayback,
   });
+  playerRef.current = player;
 
-  // Pinch-to-zoom (Vega parity). RNV's `videoZoom` prop zooms the video content
+  // decoder after a failure. Reflect it and tell the user (only if a manual
+  // switch was in flight).
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'AstraVideoDecoderFallback',
+      (event: { viewTags?: number[] }) => {
+        const tag = videoRef.current ? resolveVideoTag(videoRef.current) : null;
+        if (tag != null && event.viewTags?.includes(tag)) {
+          decoderRestartRef.current = true;
+          if (manualDecoderModeRef.current) {
+            setDecoderToast('Decoder failed. Using the fallback decoder.');
+            setTimeout(() => setDecoderToast(null), 2500);
+            manualDecoderModeRef.current = null;
+          }
+        }
+      },
+    );
+    return () => listener.remove();
+  }, [videoRef]);
+
+  // warn if the requested one could not be applied.
+  const refreshDecoderStatus = useCallback(() => {
+    void getVideoDecoderMode(videoRef.current).then((mode) => {
+      if (mode === 'software' || mode === 'hardware') {
+        decoderModeRef.current = mode;
+        setDecoderMode(mode);
+        if (manualDecoderModeRef.current && mode !== manualDecoderModeRef.current) {
+          setDecoderToast('Selected decoder unavailable. Using the fallback decoder.');
+          setTimeout(() => setDecoderToast(null), 2500);
+          manualDecoderModeRef.current = null;
+        }
+      }
+    });
+  }, [videoRef]);
+
   // on Android; on iOS a CSS transform is used instead. 1 = fit to screen.
   const zoomScale = useSharedValue(1);
   const zoomStartScale = useSharedValue(1);
@@ -441,7 +560,6 @@ export default function PlayerScreen() {
     return () => sub?.remove();
   }, [player]);
 
-  // Track buffering state from video player status changes (Vega pattern)
   useEffect(() => {
     const sub = player.addListener('statusChange', ({ status }) => {
       setIsBuffering(status === 'loading');
@@ -480,6 +598,15 @@ export default function PlayerScreen() {
       playEpisodeById(nextEpisode);
     }
   }, [nextEpisode, playEpisodeById]);
+
+  // Refs so the stable player status listener reads current values without
+  // re-subscribing on every sleep-timer / episode / autoplay change.
+  const sleepTimerRef = useRef(sleepTimer);
+  sleepTimerRef.current = sleepTimer;
+  const nextEpisodeRef = useRef(nextEpisode);
+  nextEpisodeRef.current = nextEpisode;
+  const autoplayNextRef = useRef(autoplayNext);
+  autoplayNextRef.current = autoplayNext;
 
   // Provider episode fetching
   useEffect(() => {
@@ -556,7 +683,6 @@ export default function PlayerScreen() {
     reloadKey,
   ]);
 
-  // Vega stream resolution: non-blocking, processedStreamUrl set immediately
   useEffect(() => {
     if (!isProviderMode) return undefined;
     const controller = new AbortController();
@@ -578,7 +704,6 @@ export default function PlayerScreen() {
         if (resolved.length > 0) {
           setStreams(resolved);
           setSelectedStreamIndex(0);
-          // Vega pattern: set processedStreamUrl immediately so video can start
           const firstLink = resolved[0]?.link;
           setProcessedStreamUrl(firstLink || '');
         } else {
@@ -586,8 +711,8 @@ export default function PlayerScreen() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          if (playbackRetryRef.current === 0) {
-            playbackRetryRef.current += 1;
+          if (resolveRetryRef.current === 0) {
+            resolveRetryRef.current += 1;
             ToastAndroid.show('Playback interrupted, retrying', ToastAndroid.SHORT);
             setTimeout(() => setReloadKey((k) => k + 1), 600);
           } else {
@@ -637,7 +762,6 @@ export default function PlayerScreen() {
     );
   }, [isProviderMode, activeStream, episode, media, params.episodeId]);
 
-  // Vega: video renders as soon as directSourceUri exists, no blocking
   useEffect(() => {
     const rawSource: {
       uri: string;
@@ -651,7 +775,6 @@ export default function PlayerScreen() {
             isProviderMode && activeStream?.headers && typeof activeStream.headers === 'object'
               ? activeStream.headers
               : undefined,
-          // Vega pattern: react-native-video forces the source content type from
           // this string by doing Util.inferContentType("." + type) on the native
           // side. Only real file extensions are recognized: ".m3u8" => HLS,
           // ".mpd" => DASH; ".hls"/".dash" would be treated as progressive.
@@ -670,6 +793,9 @@ export default function PlayerScreen() {
 
     if (!rawSource) return undefined;
     let active = true;
+    // Remember the exact source so a transient playback error can reload the
+    // same stream at a position without re-fetching from the provider.
+    currentSourceRef.current = rawSource;
 
     const sidecarTracks =
       isProviderMode && activeStream?.subtitles && activeStream.subtitles.length > 0
@@ -723,18 +849,21 @@ export default function PlayerScreen() {
 
         // Capture the resume target once (duration unknown at this point). It is
         // applied in readyToPlay when the real duration is known.
-        if (!isProviderMode && media && params.id && !episode) {
+        // A carried position (server switch) takes precedence over the saved
+        if (carriedPositionRef.current != null) {
+          initialResumeRef.current = carriedPositionRef.current;
+          carriedPositionRef.current = null;
+        } else if (!isProviderMode && media && params.id && !episode) {
           const saved = data.progress[media.id]?.positionSeconds ?? 0;
-          if (saved > 12) initialResumeRef.current = saved;
-        }
-
-        // Provider mode (Continue Watching): prefer the position passed from
-        // the details Resume card, else the stored continueWatching entry.
-        if (isProviderMode && continueWatchingId && !episode) {
-          const cw = data.continueWatching.find((e) => e.id === continueWatchingId);
-          const paramSaved = Number(params.positionSeconds) || 0;
-          const saved = paramSaved > 0 ? paramSaved : cw?.positionSeconds ?? 0;
-          if (saved > 12) initialResumeRef.current = saved;
+          if (saved > 5) initialResumeRef.current = saved;
+        } else if (isProviderMode && continueWatchingId && !episode) {
+          // Provider mode (Continue Watching): resume ONLY when the details
+          // Resume card passed a position. A direct play (dropdown/episode card)
+          const paramRaw = params.positionSeconds;
+          if (paramRaw !== undefined) {
+            const saved = Number(paramRaw) || 0;
+            if (saved > 5) initialResumeRef.current = saved;
+          }
         }
       } catch (err) {
         if (active) {
@@ -758,6 +887,130 @@ export default function PlayerScreen() {
     continueWatchingId,
   ]);
 
+  // Reload the CURRENT stream at `position` without re-fetching the provider
+  // sees a change and reloads; readyToPlay applies pendingSeekRef.
+  const reloadCurrentAt = useCallback(
+    (position: number) => {
+      const src = currentSourceRef.current;
+      if (!src) return;
+      pendingSeekRef.current = Number.isFinite(position)
+        ? Math.max(0, position)
+        : 0;
+      setIsBuffering(true);
+      replaceVideoSource({ ...src });
+      player.playbackRate = playbackRateRef.current;
+      player.play();
+    },
+    [player, replaceVideoSource],
+  );
+
+  // Resolves the new stream list, or null on failure.
+  const refreshLinks = useCallback(async (): Promise<Stream[] | null> => {
+    if (!isProviderMode) return null;
+    const controller = new AbortController();
+    try {
+      const resolved = await providerManager.getStream({
+        link: params.link?.trim() || providerLink,
+        type: streamType,
+        providerValue,
+        signal: controller.signal,
+      });
+      return resolved.length > 0 ? resolved : null;
+    } catch {
+      return null;
+    }
+  }, [isProviderMode, params.link, providerLink, streamType, providerValue]);
+
+  // Move to the next already-resolved server. Returns false when none is left.
+  const switchToNextServer = useCallback((): boolean => {
+    const idx = selectedStreamIndexRef.current;
+    if (isProviderMode && idx < streamsRef.current.length - 1) {
+      ToastAndroid.show(
+        'Video could not be played, Trying next server',
+        ToastAndroid.SHORT,
+      );
+      selectStream(idx + 1);
+      return true;
+    }
+    return false;
+  }, [isProviderMode, selectStream]);
+
+  // or give up. Driven by decidePlaybackError (permanent vs transient errors).
+  const handleVideoError = useCallback(
+    (e: unknown) => {
+      const stream = activeStreamRef.current;
+      const position = player.currentTime;
+      const { action, state } = decidePlaybackError(
+        playbackRetryRef.current,
+        stream,
+        e,
+        Date.now(),
+      );
+      playbackRetryRef.current = state;
+
+      if (action === 'retry') {
+        ToastAndroid.show('Playback interrupted, retrying', ToastAndroid.SHORT);
+        reloadCurrentAt(position);
+        return;
+      }
+
+      // The reload failed too (or the error is permanent). Ask the provider for
+      // new links once for this stream, keeping the same server.
+      if (
+        isProviderMode &&
+        !isContainerParsingError(e) &&
+        state.retried &&
+        linkRefreshRef.current !== stream
+      ) {
+        linkRefreshRef.current = stream;
+        ToastAndroid.show('Getting a new link', ToastAndroid.SHORT);
+        void refreshLinks().then((resolved) => {
+          if (resolved && resolved.length > 0) {
+            const keep = Math.min(
+              selectedStreamIndexRef.current,
+              resolved.length - 1,
+            );
+            carriedPositionRef.current =
+              Number.isFinite(position) && position > 5 ? position : null;
+            playbackRetryRef.current = NO_PLAYBACK_RETRY;
+            setStreams(resolved);
+            setSelectedStreamIndex(keep);
+            setProcessedStreamUrl(resolved[keep]?.link || '');
+            setIsBuffering(true);
+            return;
+          }
+          if (!switchToNextServer()) {
+            ToastAndroid.show(
+              'Video could not be played, try again later',
+              ToastAndroid.SHORT,
+            );
+            router.back();
+          }
+        });
+        return;
+      }
+
+      if (!switchToNextServer()) {
+        ToastAndroid.show(
+          'Video could not be played, try again later',
+          ToastAndroid.SHORT,
+        );
+        router.back();
+      }
+    },
+    [
+      player,
+      isProviderMode,
+      refreshLinks,
+      reloadCurrentAt,
+      router,
+      selectStream,
+      switchToNextServer,
+    ],
+  );
+  const handleVideoErrorRef = useRef(handleVideoError);
+  handleVideoErrorRef.current = handleVideoError;
+
   useEffect(() => {
     const sub = player.addListener('playingChange', ({ isPlaying: playing }) => {
       setIsPlaying(playing);
@@ -769,21 +1022,29 @@ export default function PlayerScreen() {
       if (status === 'readyToPlay') {
         setDuration(player.duration);
         setIsBuffering(false);
-        playbackRetryRef.current = 0;
+        playbackRetryRef.current = markPlaybackLoaded(
+          playbackRetryRef.current,
+          activeStreamRef.current,
+          Date.now(),
+        );
         setStreamError(null);
         setSubtitleTracks(player.availableSubtitleTracks ?? []);
         setSelectedSubtitleTrack(player.subtitleTrack);
-        // Apply the resume position once the duration is known (Vega parity:
+        // player (native restored position + play state) — skip re-applying
+        // resume — and always sync the label to the decoder actually in use.
+        const decoderRestart = decoderRestartRef.current;
+        decoderRestartRef.current = false;
+        refreshDecoderStatus();
         // getStartPosition applied at stream-ready). pendingSeekRef covers a
         // manual seek requested before load; initialResumeRef is the saved
         // resume point captured at load.
-        if (player.duration > 0) {
+        if (!decoderRestart && player.duration > 0) {
           let target: number | null = null;
           if (pendingSeekRef.current != null) {
             target = pendingSeekRef.current;
             pendingSeekRef.current = null;
           } else if (
-            initialResumeRef.current > 12 &&
+            initialResumeRef.current > 5 &&
             !isWatched(initialResumeRef.current, player.duration) &&
             initialResumeRef.current < player.duration - 15
           ) {
@@ -800,13 +1061,7 @@ export default function PlayerScreen() {
         setIsBuffering(true);
       } else if (status === 'error') {
         setIsBuffering(false);
-        if (playbackRetryRef.current === 0) {
-          playbackRetryRef.current += 1;
-          ToastAndroid.show('Playback interrupted, retrying', ToastAndroid.SHORT);
-          setTimeout(() => setReloadKey((k) => k + 1), 600);
-        } else {
-          setStreamError('Failed to load stream. Please try again.');
-        }
+        handleVideoErrorRef.current(error);
       }
     });
     const rateSub = player.addListener('playbackRateChange', ({ playbackRate: rate }) => {
@@ -828,14 +1083,14 @@ export default function PlayerScreen() {
       if (isProviderMode && continueWatchingId) {
         updateContinueWatchingProgress(continueWatchingId, player.duration, player.duration);
       }
-      if (shouldStopAtEpisodeEnd(sleepTimer)) {
+      if (shouldStopAtEpisodeEnd(sleepTimerRef.current)) {
         player.pause();
         setSleepTimer(SLEEP_TIMER_OFF);
         setSleepMinutesLeft(null);
         return;
       }
-      if (nextEpisode) {
-        if (autoplayNext) {
+      if (nextEpisodeRef.current) {
+        if (autoplayNextRef.current) {
           setAutoNextVisible(true);
         }
       }
@@ -887,9 +1142,6 @@ export default function PlayerScreen() {
     updateProgress,
     continueWatchingId,
     updateContinueWatchingProgress,
-    sleepTimer,
-    nextEpisode,
-    autoplayNext,
   ]);
 
   useEffect(() => {
@@ -997,7 +1249,7 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     let anim: Animated.CompositeAnimation;
-    if (showControls || screenLocked) {
+    if (showControls && !screenLocked) {
       anim = Animated.timing(controlsOpacityAnim, {
         toValue: 1,
         duration: 220,
@@ -1013,6 +1265,13 @@ export default function PlayerScreen() {
     anim.start();
     return () => anim.stop();
   }, [showControls, screenLocked, controlsOpacityAnim]);
+
+  useEffect(() => {
+    const shouldShow =
+      (screenLocked && showUnlockButton) || (!screenLocked && showControls);
+    lockButtonTranslateY.value = withTiming(shouldShow ? 0 : -150, { duration: 250 });
+    lockButtonOpacity.value = withTiming(shouldShow ? 1 : 0, { duration: 250 });
+  }, [screenLocked, showUnlockButton, showControls, lockButtonTranslateY, lockButtonOpacity]);
 
   const seekTo = useCallback(
     (targetTime: number) => {
@@ -1031,7 +1290,6 @@ export default function PlayerScreen() {
     [player, revealControls],
   );
 
-  // Vega parity: resume is automatic (no "Resume?" card). The saved position
   // is applied once in readyToPlay via initialResumeRef; nothing to do here.
 
   const seekRelative = useCallback(
@@ -1108,7 +1366,6 @@ export default function PlayerScreen() {
 
   const handleVolumeChange = useCallback(
     (nextVol: number) => {
-      // Vega model: the device (system) volume stays capped at 100%; gain above
       // that is applied to the player only (volumeBoost). The gesture passes the
       // raw level (0..maxVolume); split it into system + boost.
       const { level, system, boost } = getPlayerVolumeLevels(nextVol, maxVolume);
@@ -1127,12 +1384,10 @@ export default function PlayerScreen() {
   const handleBrightnessChange = useCallback((nextBrightness: number) => {
     const clamped = Math.max(0, Math.min(1, nextBrightness));
     setScreenBrightness(clamped);
-    // Actually change the screen brightness (Vega uses expo-brightness).
     Brightness.setBrightnessAsync(clamped).catch(() => {});
   }, []);
 
   // Load the device's current volume + brightness when the player opens and
-  // keep the UI in sync with hardware volume changes (Vega does the same via
   // VolumeManager listeners / Brightness.getBrightnessAsync).
   useEffect(() => {
     let mounted = true;
@@ -1416,36 +1671,38 @@ export default function PlayerScreen() {
     [directSourceUri, displayTitle],
   );
 
-  const changeVideoDecoder = useCallback(() => {
+  const changeVideoDecoder = useCallback(async () => {
+    if (decoderSwitchBusyRef.current) return;
+    if (!videoRef.current || !NativeModules.VideoDecoder) return;
+    decoderSwitchBusyRef.current = true;
+    decoderRestartRef.current = true;
     void Haptics.selectionAsync().catch(() => {});
-    const current = decoderModeRef.current;
-    const next = current === 'hardware' ? 'software' : 'hardware';
-    decoderModeRef.current = next;
-    setDecoderMode(next);
-    setDecoderToast(`Switching to ${next === 'software' ? 'SW' : 'HW'} decoder`);
-    setTimeout(() => setDecoderToast(null), 1500);
-    // Real HW/SW switch via the native VideoDecoder module (patched into
-    // react-native-video). setVideoDecoderMode restarts the ExoPlayer pipeline
-    // internally: it releases the old player (saving the current position) and
-    // builds a new one whose playWhenReady follows the existing isPaused flag
-    // (setPlayWhenReady(!isPaused)). The player therefore resumes on its own at
-    // the same position once the new decoder is ready — exactly like Vega.
-    // We must NOT call play()/pause()/seek here: those fire before the async
-    // native restart finishes and race it, which left the video paused after a
-    // switch. If the user was paused, native keeps it paused; if playing, it
-    // auto-resumes.
-    void (async () => {
-      const actual = await setVideoDecoderMode(videoRef.current, next);
-      if (!actual) {
-        // Native switch unavailable (e.g. no video loaded) — revert.
-        decoderModeRef.current = current;
-        setDecoderMode(current);
-        setDecoderToast(null);
-        return;
+    revealControls();
+    try {
+      const next = decoderModeRef.current === 'hardware' ? 'software' : 'hardware';
+      manualDecoderModeRef.current = next;
+      setDecoderToast(`Switching to ${next === 'software' ? 'SW' : 'HW'} decoder`);
+      setTimeout(() => setDecoderToast(null), 1500);
+      const status = await setVideoDecoderMode(videoRef.current, next);
+      if (!status?.restarting) {
+        decoderRestartRef.current = false;
+        if (status?.mode !== next) {
+          setDecoderToast('Selected decoder unavailable. Keeping the current decoder');
+          setTimeout(() => setDecoderToast(null), 2500);
+        }
+        manualDecoderModeRef.current = null;
       }
-      setDecoderMode(actual);
-    })();
-  }, []);
+      decoderModeRef.current = status?.mode === 'software' ? 'software' : 'hardware';
+      setDecoderMode(decoderModeRef.current);
+    } catch (error) {
+      manualDecoderModeRef.current = null;
+      decoderRestartRef.current = false;
+      setDecoderToast(error instanceof Error ? error.message : 'Could not change the video decoder');
+      setTimeout(() => setDecoderToast(null), 2500);
+    } finally {
+      decoderSwitchBusyRef.current = false;
+    }
+  }, [revealControls, videoRef]);
 
   const handleControlPress = useCallback(
     (id: PlayerControlId) => {
@@ -1456,7 +1713,7 @@ export default function PlayerScreen() {
           setSettingsVisible(true);
           break;
         case 'lock':
-          setScreenLocked((prev) => !prev);
+          togglePlayerLock();
           break;
         case 'cast':
           handleCastPress();
@@ -1524,7 +1781,6 @@ export default function PlayerScreen() {
     if (controlLayout.top.length > topControlLimit) {
       bottom.unshift(...controlLayout.top.slice(topControlLimit));
     }
-    // Filter out decoder on non-Android (matches Vega: decoder only on Android)
     if (Platform.OS !== 'android') {
       bottom = bottom.filter((id) => id !== 'decoder');
     }
@@ -1666,7 +1922,8 @@ export default function PlayerScreen() {
       label = 'Cast';
     } else if (id === 'audio') {
       const track = player.audioTrack || (player.availableAudioTracks?.[0] ?? null);
-      label = track ? languageLabel(track.language, track.label || track.name || 'Audio') : 'Audio';
+      // the native "default"/track name).
+      label = languageLabel(track?.language, 'Auto');
       iconName = 'waveform';
       active = false;
     } else if (id === 'subtitle') {
@@ -1736,7 +1993,9 @@ export default function PlayerScreen() {
     );
   };
 
-  // Vega pattern: stream resolution loading - full screen overlay
+  // indicator (rendered as an overlay below), NOT a full-screen hourglass.
+  // The video view stays mounted so switching servers swaps the source in place.
+
   if (isResolvingStream) {
     return (
       <View style={[localStyles.playerScreen, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -1750,7 +2009,6 @@ export default function PlayerScreen() {
     );
   }
 
-  // Vega pattern: full-screen error overlay (red "Failed to load stream" + Go back button)
   if (streamError) {
     return (
       <View style={[localStyles.playerScreen, { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }]}>
@@ -1769,7 +2027,7 @@ export default function PlayerScreen() {
             borderRadius: 12,
           }}
           onPress={() => {
-            playbackRetryRef.current = 0;
+            playbackRetryRef.current = NO_PLAYBACK_RETRY;
             router.back();
           }}>
           <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 16 }}>
@@ -1780,7 +2038,6 @@ export default function PlayerScreen() {
     );
   }
 
-  // Vega pattern: no URL yet - show AnimatedHourglass + Change server button
   if (!processedStreamUrl) {
     const serverStream = streams[selectedStreamIndex];
     return (
@@ -1792,7 +2049,7 @@ export default function PlayerScreen() {
           accessibilityRole="button"
           accessibilityLabel="Change server"
           onPress={() => {
-            setSheetType('video');
+            setSheetType('server');
             setSettingsVisible(true);
           }}
           style={[
@@ -1835,7 +2092,6 @@ export default function PlayerScreen() {
         style={[
           localStyles.playerVideo,
           videoZoomAnimatedStyle,
-          { opacity: screenLocked ? 0.65 : 1 },
         ]}
         source={directSourceUri ? videoProps.source : undefined}
       />
@@ -1927,7 +2183,6 @@ export default function PlayerScreen() {
                   ) : null}
                 </View>
 
-                {/* Vega-style HDR badge */}
                 {videoRange !== 'sdr' ? (
                   <View style={localStyles.hdrBadge}>
                     <Text style={localStyles.hdrBadgeText}>{videoRange === 'hlg' ? 'HLG' : 'HDR'}</Text>
@@ -1940,23 +2195,6 @@ export default function PlayerScreen() {
                   </View>
                 </View>
               </>
-            )}
-            {/* Lock button absolutely positioned at top-right (Vega: absolute top-3 right-5) */}
-            {screenLocked && (
-              <TVFocusable
-                accessibilityLabel="Unlock screen"
-                onPress={() => {
-                  setScreenLocked(false);
-                  revealControls();
-                }}
-                borderRadius={20}
-                style={[localStyles.lockBtnTop, localStyles.unlockBtn]}>
-                <MaterialCommunityIcons
-                  name="lock-outline"
-                  size={24}
-                  color={BOTTOM_CONTROL_ICON_COLOR}
-                />
-              </TVFocusable>
             )}
           </View>
         </View>
@@ -1984,7 +2222,7 @@ export default function PlayerScreen() {
                 },
               ]}>
               {isBuffering ? (
-                <LoadingIndicator size={72 * controlScale} color="#FFFFFF" />
+                <LoadingIndicator size={58} color={accent.color} />
               ) : (
                 <MaterialIcons
                   name={isPlaying ? 'pause' : 'play-arrow'}
@@ -2034,7 +2272,6 @@ export default function PlayerScreen() {
           </Animated.View>
         ) : null}
 
-        {/* Vega pattern: seek bar hidden when locked */}
         {!screenLocked && (
           <View pointerEvents={showControls ? 'auto' : 'none'} style={localStyles.seekBarArea}>
           <PlayerSeekBar
@@ -2068,6 +2305,39 @@ export default function PlayerScreen() {
           ) : null}
         </Animated.View>
       </Animated.View>
+
+      {screenLocked && (
+        <Pressable
+          accessibilityLabel="Locked screen"
+          style={localStyles.lockTapCatcher}
+          onPress={handleLockedScreenTap}
+        />
+      )}
+      {screenLocked && (
+        <ReanimatedAnimated.View
+          pointerEvents={showUnlockButton ? 'auto' : 'none'}
+          style={[
+            localStyles.lockBtnTop,
+            localStyles.unlockBtn,
+            lockButtonStyle,
+            { zIndex: 50 },
+          ]}>
+          <TVFocusable
+            accessibilityLabel="Unlock screen"
+            onPress={() => {
+              setScreenLocked(false);
+              setShowUnlockButton(false);
+              revealControls();
+            }}
+            borderRadius={22}>
+            <MaterialCommunityIcons
+              name="lock-outline"
+              size={24}
+              color={BOTTOM_CONTROL_ICON_COLOR}
+            />
+          </TVFocusable>
+        </ReanimatedAnimated.View>
+      )}
 
       {sleepToast ? (
         <View style={localStyles.toastPill}>
@@ -2118,8 +2388,8 @@ export default function PlayerScreen() {
         player={player}
         accentColor={accent.color}
         streams={streams}
-        selectedStreamIndex={selectedStreamIndex}
-        onSelectStream={setSelectedStreamIndex}
+    selectedStreamIndex={selectedStreamIndex}
+    onSelectStream={selectStream}
         videoTracks={player.availableVideoTracks ?? []}
         selectedQualityHeight={player.maxResolution?.height ?? null}
         onSelectQuality={(track) => {
@@ -2268,6 +2538,10 @@ const localStyles = StyleSheet.create({
   playerScreen: {
     flex: 1,
     backgroundColor: '#000000',
+  },
+  lockTapCatcher: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 40,
   },
   playerVideo: {
     ...absoluteFill,

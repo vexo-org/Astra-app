@@ -9,6 +9,8 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
+import { isTV } from '../lib/tv/constants';
 import {
   movePlayerControl,
   normalizePlayerControlLayout,
@@ -250,15 +252,11 @@ export const PlayerSettingsSheet = memo(
 
     if (!visible) return null;
 
-    return (
-      <Modal
-        visible={visible}
-        transparent
-        animationType="slide"
-        onRequestClose={onClose}
-        statusBarTranslucent>
+    const content = (
+      <>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View
+        <Animated.View
+          entering={SlideInDown.duration(260)}
           style={[
             styles.sheet,
             {
@@ -817,8 +815,30 @@ export const PlayerSettingsSheet = memo(
 
             </ScrollView>
           ) : null}
-        </View>
-      </Modal>
+        </Animated.View>
+      </>
+    );
+
+    if (isTV) {
+      return (
+        <Modal
+          visible={visible}
+          transparent
+          animationType="fade"
+          onRequestClose={onClose}
+          statusBarTranslucent>
+          {content}
+        </Modal>
+      );
+    }
+
+    return (
+      <Animated.View
+        entering={FadeIn.duration(200)}
+        exiting={FadeOut.duration(180)}
+        style={styles.overlay}>
+        {content}
+      </Animated.View>
     );
   },
 );
@@ -918,9 +938,13 @@ const absoluteFill = {
 };
 
 const styles = StyleSheet.create({
+  overlay: {
+    ...absoluteFill,
+    zIndex: 60,
+  },
   backdrop: {
     ...absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheet: {
     position: 'absolute',
