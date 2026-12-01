@@ -2,12 +2,30 @@
 
 Android and Android TV app for streaming and casting media.
 
+<<<<<<< HEAD
 ### Features
 - Stream and download.
 - Cast support: Google Cast/DLNA.
 - Watchlist and on-device media library.
 - Custom player overlay: seek, speed, skip intervals, fullscreen, PiP, and background playback.
 - Provider plugins with custom source configuration.
+=======
+## Run
+
+```bash
+cd C:\Users\hp\Desktop\ASTRA
+npm install
+npx expo start --clear
+```
+
+Open the project with Expo Go or a development build. Native video background playback and Picture-in-Picture require a development build because the `expo-video` config plugin is enabled.
+
+
+## Implemented in this revision
+
+- Expo Router app shell with Home, Search, Library, Downloads, Settings, Details, and Player routes.
+- Persistent on-device library, watchlist, progress, downloads, settings, and provider configurations using AsyncStorage.
+>>>>>>> 332448435c2ca50e7f55d645e1ce75f5b785e7d8
 - Local video import through the system document picker.
 - Phone and Android TV layouts with remote navigation.
 

@@ -1,3 +1,4 @@
+// Vega-parity navigation shim.
 //
 // Astra used expo-router (file-based). The app now mounts a native React
 // Navigation container (App.tsx) for instant, native `navigation.navigate`
@@ -68,9 +69,6 @@ function resolveTarget(args: NavigateArgs): {
     if (path === '/player') {
       return { screen: 'Player' };
     }
-    if (path === '/webview') {
-      return { screen: 'Webview' };
-    }
     if (path === '/catalog') {
       return { screen: 'TabStack', params: { screen: 'HomeStack', params: { screen: 'ScrollList' } } };
     }
@@ -84,7 +82,6 @@ function resolveTarget(args: NavigateArgs): {
   const path = (args.pathname ?? '/').split('?')[0];
   const params = args.params ?? {};
   if (path === '/player') return { screen: 'Player', params };
-  if (path === '/webview') return { screen: 'Webview', params };
   if (path === '/details') {
     return { screen: 'TabStack', params: { screen: 'HomeStack', params: { screen: 'Info', params } } };
   }
