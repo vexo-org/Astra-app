@@ -123,7 +123,6 @@ export function movePlayerControl(
 }
 
 function pinSettingsControl(layout: PlayerControlLayout): PlayerControlLayout {
-  // Remove settings control entirely to match Vega
   layout.top = layout.top.filter((id) => id !== 'settings');
   layout.bottom = layout.bottom.filter((id) => id !== 'settings');
   layout.more = layout.more.filter((id) => id !== 'settings');

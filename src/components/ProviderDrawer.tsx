@@ -54,7 +54,8 @@ const ProviderDrawer = ({
     return () => sub.remove();
   }, [handleClose, isOpen]);
 
-  if (!isOpen) return null;
+  // null). Mounting ReorderableProviderList only on open made the first open
+  // janky; pre-rendering it makes opening instant.
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

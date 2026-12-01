@@ -1,4 +1,3 @@
-// Material 3 color shape used by the ported Vega story UI. Astra's theme is
 // mapped onto these M3 role names in M3PaletteContext.
 export interface MaterialColors {
   background: string;

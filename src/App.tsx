@@ -49,7 +49,6 @@ import SettingsData from './app/settings/data';
 import SettingsPlayer from './app/settings/player';
 import SettingsPreferences from './app/settings/preferences';
 
-// Vega parity: enable native screens + freeze so inactive tabs are frozen
 // (JS paused) instead of running in the background. Without this, freezeOnBlur
 // is a no-op and background tabs keep re-rendering/timers → tab-switch jank.
 enableScreens(true);
@@ -68,7 +67,6 @@ const stackScreenOptions = {
   animation: 'ios_from_right' as const,
   animationDuration: 200,
   freezeOnBlur: true,
-  // Vega parity: transparent stack content lets the black root show through
   // instead of the default white, so fast taps never flash white.
   contentStyle: { backgroundColor: 'transparent' },
 };
@@ -175,11 +173,9 @@ function RootShell() {
         console.warn('[ByeDPI] Failed to sync settings:', e),
       ),
     );
-    // Vega parity: start the provider auto-update check (immediate + every 6h).
     updateProvidersService.startPeriodicUpdateCheck();
     // Ensure notification permission so update notifications can be shown.
     notificationService.requestPermission().catch(() => {});
-    // Vega parity: hydrate the provider-verification consent policy.
     loadVerificationWindowPolicy().catch(() => {});
   }, [ready]);
 

@@ -1,7 +1,6 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-// Vega parity: a single root navigation ref so any module can navigate without
 // a hook (e.g. services, deep links). The container is mounted in App.tsx.
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 

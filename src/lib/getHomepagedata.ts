@@ -61,7 +61,6 @@ export const getHomePageData = async (
       throwIfProviderAborted(signal);
       const index = cursor++;
       const catalog = catalogs[index];
-      // Vega parity (useHomePageData retry count < 2): transient network
       // errors are retried before the row is marked failed, so a brief blip
       // does not surface as a permanent "Network Error".
       let posts: Post[] | null = null;

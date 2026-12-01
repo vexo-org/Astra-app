@@ -42,7 +42,6 @@ interface PlayerGesturesProps {
   onTapToggleControls: () => void;
   onDoubleTapCenter: () => void;
   onSeekFeedbackChange?: (side: 'left' | 'right', totalSeconds: number) => void;
-  /** Pinch-to-zoom shared values (Vega parity). 1 = fit to screen. */
   zoomScale?: SharedValue<number>;
   zoomStartScale?: SharedValue<number>;
 }
@@ -576,7 +575,6 @@ export const PlayerGestures = memo(
     const [isBrightnessVisible, setIsBrightnessVisible] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     // Throttle native volume/brightness writes during a pan so the JS thread is
-    // not flooded with system calls each frame (Vega parity: smooth indicator,
     // no per-frame native churn).
     const lastSystemWriteRef = useRef(0);
 
@@ -594,14 +592,12 @@ export const PlayerGestures = memo(
     const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
     const is2xActiveRef = useRef(false);
     const isPanActiveRef = useRef(false);
-    // Pinch-to-zoom state (Vega parity). Tracked via multi-touch in PanResponder.
     const isPinchingRef = useRef(false);
     const pinchStartDistanceRef = useRef(0);
 
     const volumeRef = useRef(volume);
     const brightnessRef = useRef(brightness);
     const playbackRateRef = useRef(playbackRate);
-    // Vega parity: the pan runs as an RNGH worklet on the UI thread. Start
     // values live in shared values so onUpdate never reads a drifting JS ref
     // (reading the live prop each frame double-counted the change → jumpy %).
     const gestureWidthSV = useSharedValue(0);
@@ -734,7 +730,6 @@ export const PlayerGestures = memo(
             resetTapState();
             onDoubleTapCenter();
           } else {
-            // A single tap in the center only shows/hides controls (Vega
             // behaviour). Tapping must NOT toggle playback unless the user
             // actually presses the play/pause button or double-taps center.
             tapActionTimeoutRef.current = setTimeout(() => {
@@ -836,7 +831,6 @@ export const PlayerGestures = memo(
       ],
     );
 
-    // Touch helpers for the 2x long-press (Vega parity). The pan worklet calls
     // these via runOnJS; they own the JS-side long-press timer.
     const handleTouchDown = useCallback(
       (x: number, y: number) => {
@@ -876,7 +870,6 @@ export const PlayerGestures = memo(
 
     // Indicator state + throttled native writes. The system volume/brightness
     // write is rate-limited (no per-frame native churn); the indicator re-renders
-    // each change so Vega's per-1% readout is preserved.
     const updateSystemVolume = useCallback(
       (v: number) => {
         const clamped = Math.max(0, Math.min(maxVolume, v));
@@ -916,7 +909,6 @@ export const PlayerGestures = memo(
       lastSystemWriteRef.current = 0;
     }, [isBrightnessVisible, isVolumeVisible, onBrightnessChange, onVolumeChange]);
 
-    // Pan (volume/brightness) runs as a UI-thread worklet (Vega parity). Start
     // values are captured once in onStart; onUpdate never reads a drifting ref.
     const panGesture = useMemo(
       () =>

@@ -62,7 +62,6 @@ export default function LibraryScreen() {
     [data.collections, data.media],
   );
 
-  // Vega-style column math (target item width ~100, 10px gap, 12px padding).
   const itemSpacing = 10;
   const availableWidth = width - 24;
   const numColumns = Math.max(1, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
@@ -263,6 +262,7 @@ export default function LibraryScreen() {
                 <MediaCard
                   item={item}
                   width={itemWidth}
+                  aspectRatio={2 / 3}
                   selected={selectedIds.has(item.id)}
                   selectionMode={selectionMode}
                   onLongPress={() => {

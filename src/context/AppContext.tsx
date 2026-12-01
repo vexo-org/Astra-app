@@ -159,7 +159,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const baseAccent = accents[data.settings.accent] ?? accents.white;
   const accent = useMemo(() => {
     // Custom source derives the accent from the curated seed so a selection
-    // recolors the whole app (Vega parity). Wallpaper uses the device
     // Material You palette (Android 12+), falling back to the seed.
     const seed = seedForAccent(data.settings.accent);
     let color = data.settings.accentSource === 'wallpaper' ? baseAccent.color : seed.color;

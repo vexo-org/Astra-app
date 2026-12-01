@@ -156,7 +156,6 @@ class UpdateProvidersService {
     const failed: ProviderExtension[] = [];
 
     try {
-      // Vega parity: show a progress notification while auto-updating.
       if (options?.automatic && providers.length > 0) {
         notificationService
           .showUpdateProgress(
@@ -178,7 +177,6 @@ class UpdateProvidersService {
         }
       }
 
-      // Vega parity: surface an automatic-update result as a system
       // notification (progress cancelled, completion posted).
       if (options?.automatic) {
         notificationService.cancelNotification('updateProgress').catch(() => {});
@@ -240,7 +238,6 @@ class UpdateProvidersService {
 
   startPeriodicUpdateCheck(): void {
     if (this.updateCheckInterval) return;
-    // Vega parity: check immediately on startup, then every 6h in the
     // background. Without the immediate call the first check was 6h away.
     this.runAutoUpdate();
     this.updateCheckInterval = setInterval(() => {

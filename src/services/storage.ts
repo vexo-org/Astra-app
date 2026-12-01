@@ -39,7 +39,7 @@ export const defaultSettings: AppSettings = {
   askLocalFileFirst: false,
   sleepTimerMinutes: 0,
   playerContentFit: 'none',
-  dohProvider: 'off',
+  dohProvider: 'cloudflare',
   warpEnabled: false,
   byeDpiEnabled: true,
   byeDpiArgs: '',

@@ -6,19 +6,19 @@ import { useApp, useTheme } from '../../context/AppContext';
 import { TVFocusable } from '../tv';
 import type { MediaItem } from '../../types';
 import { radii, spacing } from '../../theme';
-import { formatDuration } from '../../utils';
 import { ProgressBar } from './ProgressBar';
 
 interface MediaCardProps {
   item: MediaItem;
   width?: number;
+  aspectRatio?: number;
   showProgress?: boolean;
   selected?: boolean;
   selectionMode?: boolean;
   onLongPress?: () => void;
 }
 
-export function MediaCard({ item, width = 156, showProgress = true, selected, selectionMode, onLongPress }: MediaCardProps) {
+export function MediaCard({ item, width = 156, aspectRatio, showProgress = true, selected, selectionMode, onLongPress }: MediaCardProps) {
   const { colors, accent } = useTheme();
   const { data, isWatchlisted } = useApp();
   const router = useRouter();
@@ -26,6 +26,9 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
   const percent = progress && progress.durationSeconds > 0
     ? (progress.positionSeconds / progress.durationSeconds) * 100
     : 0;
+  const posterHeight = aspectRatio && aspectRatio > 0
+    ? Math.round(width / aspectRatio)
+    : 220;
 
   return (
     <TVFocusable
@@ -40,6 +43,7 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
         style={[
           styles.poster,
           {
+            height: posterHeight,
             backgroundColor: colors.surfaceAlt,
             borderColor: selected ? accent.color : colors.border,
             borderWidth: selected ? 3 : 1,
@@ -53,9 +57,6 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
           </LinearGradient>
         )}
         <View style={styles.topRow}>
-          <View style={[styles.kindBadge, { backgroundColor: 'rgba(0,0,0,0.64)' }]}>
-            <Text style={styles.kindText}>{item.kind === 'series' ? 'SERIES' : item.kind === 'movie' ? 'FILM' : 'VIDEO'}</Text>
-          </View>
           {isWatchlisted(item.id) ? (
             <View style={[styles.iconBadge, { backgroundColor: accent.color }]}>
               <Ionicons name="bookmark" size={12} color={isDarkColor(accent.color) ? '#08080F' : '#FFFFFF'} />
@@ -72,19 +73,17 @@ export function MediaCard({ item, width = 156, showProgress = true, selected, se
             <View style={{ flex: 1 }}>
               <ProgressBar progress={percent} height={3} />
             </View>
-          ) : (
-            <View style={[styles.durationBadge, { backgroundColor: 'rgba(0,0,0,0.66)' }]}>
-              <Text style={styles.durationText}>{formatDuration(item.durationSeconds)}</Text>
-            </View>
-          )}
+          ) : null}
         </View>
       </View>
-      <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+      <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
         {item.title}
       </Text>
-      <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-        {[item.year, item.genres?.[0]].filter(Boolean).join(' · ') || (item.source.type === 'local' ? 'Local file' : 'Stream')}
-      </Text>
+      {item.year || item.genres?.[0] ? (
+        <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+          {[item.year, item.genres?.[0]].filter(Boolean).join(' · ')}
+        </Text>
+      ) : null}
     </TVFocusable>
   );
 }

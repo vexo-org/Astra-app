@@ -1,5 +1,4 @@
 /**
- * Provider verification consent (Vega parity).
  *
  * Before a provider is allowed to open a separate WebView window (used to solve
  * its WAF / verify access to its website), the user is shown a consent card

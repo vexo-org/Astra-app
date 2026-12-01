@@ -47,7 +47,6 @@ export const seedForAccent = (accent: AccentName): SeedOption =>
   M3_SEEDS.find((seed) => seed.name.toLowerCase() === accent.toLowerCase()) ?? M3_SEEDS[0];
 
 /**
- * Derive a coherent set of accent roles from a seed color. Mirrors Vega's
  * `createCoherentAccentRoles` so a seed selection recolors the whole app.
  */
 export const createCoherentAccentRoles = (seed: string) => {

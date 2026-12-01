@@ -1,4 +1,3 @@
-// Vega parity: the ported story UI uses `AppText` with a Material 3 `role`.
 // Map the role to Astra's M3_TYPE styles and defer to react-native Text.
 import React from 'react';
 import { Text as RNText, type TextProps } from 'react-native';

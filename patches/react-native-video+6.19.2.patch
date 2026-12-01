@@ -2639,7 +2639,7 @@ diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatn
 +                        if (info.getName().equals(decoderName)) { activeVideoDecoderSoftware = info.isSoftwareOnly(); break; }
 +                    }
 +                }
-+                android.util.Log.d("VegaDecoder", (activeVideoDecoderSoftware ? "SW " : "HW ") + decoderName);
++                android.util.Log.d("AstraDecoder", (activeVideoDecoderSoftware ? "SW " : "HW ") + decoderName);
 +            }
 +        });
 +        applyAudioVolume();
@@ -3127,8 +3127,8 @@ diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatn
 +        }
 +        event.putArray("viewTags", tags);
 +        themedReactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-+                .emit("VegaVideoDecoderFallback", event);
-+        android.util.Log.d("VegaDecoder", "Recovering video decoder failure with " + (fallbackSoftware ? "SW" : "HW"));
++                .emit("AstraVideoDecoderFallback", event);
++        android.util.Log.d("AstraDecoder", "Recovering video decoder failure with " + (fallbackSoftware ? "SW" : "HW"));
 +        float gain = playbackDelays.volumeGain;
 +        releasePlayer();
 +        playbackDelays.volumeGain = gain;

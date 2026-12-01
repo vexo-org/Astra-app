@@ -10,7 +10,6 @@ import { isTV } from '../../../lib/tv/constants';
 import { radii, spacing } from '../../../theme';
 
 /**
- * Vega parity: Settings → Preferences → Metadata → Custom TMDB API key.
  * A custom key takes priority over the bundled default; clear to revert.
  */
 export default function TmdbApiKeyPreference() {

@@ -18,9 +18,7 @@ import { isSafeExternalUrl } from '../lib/sandbox/urlGuard';
 import { M3_TYPE, radii, spacing } from '../theme';
 
 /**
- * In-app WebView (Vega parity): the details screen "Web" action opens the
  * provider's website here. Header has back / forward / open-in-browser / close,
- * matching Vega's WebView screen.
  */
 export default function WebviewScreen() {
   const { link } = useLocalSearchParams<{ link?: string }>();

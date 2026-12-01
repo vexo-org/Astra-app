@@ -576,7 +576,6 @@ export const PlayerSettingsSheet = memo(
                     // RNV can report the same native index/title for several
                     // tracks, so `id === id` matched every row and drew a tick
                     // next to all of them. Falls back to first row only when no
-                    // track is active yet (Vega highlights nothing selected as
                     // the default first track).
                     const activeTrack = player.audioTrack;
                     const active =

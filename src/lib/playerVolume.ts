@@ -1,5 +1,4 @@
 /**
- * Volume is modelled like Vega: the device (system) volume stays capped at
  * 100%, and any extra gain above that is applied only to the local player.
  *
  * getPlayerVolumeLevels(1.5, 2) -> { level: 1.5, system: 1, boost: 1.5 }

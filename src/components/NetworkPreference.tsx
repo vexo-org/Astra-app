@@ -67,7 +67,6 @@ export function NetworkPreference() {
         port={warpPort}
         onValueChange={async (value) => {
           updateSettings({ warpEnabled: value, ...(value ? { byeDpiEnabled: false } : {}) });
-          // Vega parity: connecting → connected(port) → disconnected toasts.
           try {
             if (value) ToastAndroid.show('Connecting to Cloudflare WARP...', ToastAndroid.SHORT);
             const res = await toggleWarp(value);
@@ -96,7 +95,6 @@ export function NetworkPreference() {
         port={byeDpiPort}
         onValueChange={async (value) => {
           updateSettings({ byeDpiEnabled: value, ...(value ? { warpEnabled: false } : {}) });
-          // Vega parity: starting → connected(port) → stopped toasts.
           try {
             if (value) ToastAndroid.show('Starting ByeDPI...', ToastAndroid.SHORT);
             const res = await toggleByeDpi(value, args);

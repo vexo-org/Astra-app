@@ -168,7 +168,6 @@ export default function CatalogScreen() {
   }, [filter, searchQuery, hasMore, page, providerValue]);
 
   const gap = spacing.md;
-  // Derive the grid from the dominant aspect ratio, matching Vega's ScrollList:
   // landscape (16:9) rows use fewer, wider columns; portrait rows use more.
   const dominantRatio = useMemo(() => {
     const postWithRatio = posts.find((p) => p && p.aspectRatio != null);

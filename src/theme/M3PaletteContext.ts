@@ -1,4 +1,3 @@
-// Vega parity: the ported story UI imports `useM3Colors` / `useM3HostTheme`.
 // Astra has no M3 palette context, so map Astra's theme onto the M3 role names.
 import { useMemo } from 'react';
 import { useTheme } from '../context/AppContext';

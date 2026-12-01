@@ -134,13 +134,11 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
     if (isTV) tvNavigationStore.setActiveTabKey(focusedKey);
   }, [focusedKey]);
 
-  // Vega parity: switch tabs directly via the tab navigator (no URL shim /
   // nested self-navigation roundtrip) for an instant, native tab switch.
   const handlePress = (item: Item) => {
     navigation.navigate(item.route as never);
   };
 
-  // TV: left navigation rail (vertical, full height) — mirrors Vega.
   if (isTV) {
     return (
       <View

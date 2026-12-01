@@ -372,7 +372,6 @@ export function useRNVPlayer(options?: {
       // accurate, but THROTTLE the React state writes to ~1Hz. onProgress fires
       // at progressUpdateIntervalMs (250ms = 4Hz); pushing that into state
       // re-rendered the entire ~3000-line player screen 4x/second, which starved
-      // the JS thread and made every button press feel laggy. Vega does the same
       // (refs are live, setState only when the displayed value changes).
       live.current.currentTime = t;
       const now = Date.now();
@@ -384,7 +383,6 @@ export function useRNVPlayer(options?: {
         // Progressive streams (e.g. an MKV served over R2) often report duration
         // as 0 in onLoad because the container header isn't read yet, but the
         // real total becomes known as playback progresses via seekableDuration.
-        // Vega does the same (liveTimeline.playbackTimeline uses seekableDuration).
         // Keep the largest known duration so the seek bar can show total time.
         const known = Number.isFinite(seekable) && seekable > 0
           ? seekable
@@ -764,7 +762,6 @@ export function resolveVideoTag(videoRef: VideoRef): number | null | undefined {
 
 /**
  * react-native-video decoder switching via the native VideoDecoder module
- * (NativeModules.VideoDecoder.setMode / getStatus), exactly like Vega.
  *
  * Returns the actual mode + whether the player restarted, or null if the switch
  * could not happen (e.g. no video loaded yet).
@@ -790,7 +787,6 @@ export async function setVideoDecoderMode(
   }
 }
 
-/** Read the decoder the view is actually using (Vega refreshDecoderStatus). */
 export async function getVideoDecoderMode(
   videoRef: VideoRef | null,
 ): Promise<'hardware' | 'software' | null> {

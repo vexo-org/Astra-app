@@ -27,7 +27,6 @@ export function getPlaybackQuality(
   sourceQuality?: string,
 ): {height: number; label: string} {
   // Prefer the track the decoder is actually rendering (RNV flags it `selected`,
-  // even in Auto), matching Vega's "actual playback wins" rule. Fall back to the
   // supplied decoded size, then a single-track stream.
   const active = tracks.find(
     track => track.selected && positiveHeight(track.size.height),

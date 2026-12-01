@@ -31,7 +31,7 @@ import type {
   EpisodeLink,
   Info,
 } from '../lib/providers/types';
-import type { ContinueWatchingEntry } from '../types';
+import type { ContinueWatchingEntry, MediaKind } from '../types';
 import { providerManager } from '../lib/services/ProviderManager';
 import { cacheStorage } from '../lib/storage/storageService';
 import { isSafeExternalUrl } from '../lib/sandbox/urlGuard';
@@ -109,6 +109,7 @@ export default function DetailsScreen() {
     toggleWatchlist,
     isWatchlisted,
     removeMedia,
+    addUrlMedia,
     clearProgress,
     enqueueDownload,
     addToCollection,
@@ -129,7 +130,10 @@ export default function DetailsScreen() {
   const [isLoadingMeta, setIsLoadingMeta] = useState(isProviderMode);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [providerSaved, setProviderSaved] = useState(false);
+  const providerSavedEntry = data.media.find(
+    (m) => m.source?.type === 'url' && m.source.uri === providerLink,
+  );
+  const providerSaved = Boolean(providerSavedEntry) || isWatchlisted(providerLink);
   const [storyVisible, setStoryVisible] = useState(false);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
 
@@ -161,7 +165,6 @@ export default function DetailsScreen() {
     }
 
     const controller = new AbortController();
-    // Vega parity (useContentInfo): cache getMetaData by provider+link so the
     // continue-watching row reuses the full linkList fetched from home instead
     // of re-hitting a flaky provider that may return a single episode.
     const cacheKey = `contentInfo:${providerValue}:${providerLink}`;
@@ -288,13 +291,11 @@ export default function DetailsScreen() {
     const displayTitle = info?.title?.trim() || params.title || 'Loading title...';
     const rawBackdrop =
       info?.image && !info.image.includes('favicon') ? info.image : '';
-    // Match Vega: real poster wins over the continue-watching poster; the
     // backdrop (info.image) is a separate image used behind the header.
     const posterImage =
       info?.poster?.trim() || params.poster?.trim() || rawBackdrop || '';
     const backgroundImage = rawBackdrop || posterImage;
 
-    // Match Vega: the resume target is the most-recent continue-watching entry
     // for THIS content page (infoUrl === providerLink), not a title match.
     const cwEntry = (data.continueWatching ?? [])
       .filter(
@@ -719,7 +720,6 @@ export default function DetailsScreen() {
                     onPress={() => {
                       const url = info.webUrl?.trim();
                       if (!url) return;
-                      // Vega parity: open the provider website in-app.
                       if (isSafeExternalUrl(url)) {
                         router.push({ pathname: '/webview', params: { link: url } });
                       } else {
@@ -749,7 +749,25 @@ export default function DetailsScreen() {
                 <InfoAction
                   icon={providerSaved ? 'bookmark' : 'bookmark-outline'}
                   label={providerSaved ? 'Saved' : 'Save'}
-                  onPress={() => setProviderSaved((v) => !v)}
+                  onPress={() => {
+                    if (providerSavedEntry) {
+                      removeMedia(providerSavedEntry.id);
+                      if (isWatchlisted(providerSavedEntry.id)) {
+                        toggleWatchlist(providerSavedEntry.id);
+                      } else if (isWatchlisted(providerLink)) {
+                        toggleWatchlist(providerLink);
+                      }
+                      return;
+                    }
+                    const added = addUrlMedia({
+                      title: info?.title || params.title || 'Untitled',
+                      url: providerLink,
+                      kind: (info?.type as MediaKind) || 'video',
+                      description: info?.synopsis,
+                      posterUri: info?.poster || params.poster,
+                    });
+                    if (!isWatchlisted(added.id)) toggleWatchlist(added.id);
+                  }}
                 />
               </View>
             </View>

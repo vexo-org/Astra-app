@@ -114,7 +114,6 @@ export function ProviderHeroCarousel({
 
   const visiblePosts = posts && posts.length > 0 ? posts : null;
 
-  // Step function - wrapped in useCallback like Vega
   const step = useCallback(
     (direction: 1 | -1) => {
       if (!visiblePosts) return;

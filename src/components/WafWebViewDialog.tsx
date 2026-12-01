@@ -141,7 +141,6 @@ export function WafWebViewDialog() {
       if (!canPromptWaf(scope)) {
         throw wafCancelledError();
       }
-      // Vega parity: no website window is opened until the user consents.
       const provider = providerValue || providerAuthor(author) || 'This provider';
       await authorizeVerification(provider, url, scope);
       if (!canPromptWaf(scope)) {
@@ -180,7 +179,6 @@ export function WafWebViewDialog() {
   const webViewRef = useRef<any>(null);
   const settledRef = useRef(false);
   const resolvedIdRef = useRef<number | null>(null);
-  // Vega parity: only settle on an html capture after the user taps Done (or a
   // data/token solution arrives). The onLoad capture must NOT auto-close.
   const pendingResolveRef = useRef(false);
   const htmlRef = useRef('');
@@ -292,7 +290,6 @@ export function WafWebViewDialog() {
     if (!activeRequest || settledRef.current) return;
     pendingResolveRef.current = true;
     // Best-effort fresh capture, then settle right away so tapping Verify/Done
-    // closes the card immediately (Vega parity). The onLoad capture already
     // populated htmlRef/cookieMapRef, so we have a valid response regardless.
     try {
       webViewRef.current?.injectJavaScript(`${seedScript}\n${buildCaptureScript()}`);
@@ -351,7 +348,6 @@ export function WafWebViewDialog() {
       setPreparing(false);
     }, 120);
 
-    // Vega parity: do NOT cancel the WebView when the provider's abort signal
     // fires. The provider request can time out while the user is still solving
     // the challenge; tying the dialog to that signal made it vanish on its own.
     // The dialog closes only on its own timeoutMs (if any) or user action.

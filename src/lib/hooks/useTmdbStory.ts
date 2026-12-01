@@ -3,7 +3,6 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Vega parity: the user-configured TMDB key is persisted locally (Astra has no
 // M3 settings storage). Hydrated once at module load; `getTmdbApiKey` reads it.
 const TMDB_KEY_STORAGE = 'astra.tmdb-api-key.v1';
 let cachedTmdbKey = '';

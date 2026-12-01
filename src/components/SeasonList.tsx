@@ -153,7 +153,6 @@ export default function SeasonList({
 
   const cacheKey = `ActiveSeason${metaTitle + providerValue}`;
 
-  // activeSeason: cached-or-first (Vega SeasonList 486-511).
   const [activeSeason, setActiveSeason] = useState<ProviderLink | null>(() => {
     if (!linkList || linkList.length === 0) return null;
     const cached = cacheStorage.getString(cacheKey);
@@ -170,7 +169,6 @@ export default function SeasonList({
   const [episodeLoading, setEpisodeLoading] = useState(false);
   const [episodeError, setEpisodeError] = useState<string | null>(null);
 
-  // Re-sync activeSeason when linkList refreshes (Vega 786-797).
   useEffect(() => {
     setActiveSeason((current) => {
       const fresh = linkList.find((l) => l.title === current?.title) || linkList[0];
@@ -182,8 +180,6 @@ export default function SeasonList({
 
   const episodesLink = activeSeason?.episodesLink;
 
-  // useEpisodes: enabled only when episodesLink (Vega 514-523). Cache the
-  // fetched episodes by episodesLink (Vega useEpisodes) so the continue-watching
   // row reuses the full list fetched from home instead of a flaky re-fetch.
   useEffect(() => {
     if (!episodesLink) {

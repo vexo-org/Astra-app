@@ -262,7 +262,6 @@ export default function HomeScreen() {
           });
           console.log('[HeroMeta] Got info:', { title: info?.title, imdbId: info?.imdbId, populateMeta: info?.populateMeta, type: info?.type, logo: info?.logo });
           if (!cancelled && info?.title) {
-            // Always try Cinemeta enrichment if imdbId is available (like Vega)
             let result = info;
             if (info.imdbId && info.type) {
               try {
@@ -289,7 +288,6 @@ export default function HomeScreen() {
                 genres: (result as any).genres || [],
               }),
             );
-            // Vega parity: also cache the FULL info (with linkList/episodes)
             // under the same key the details screen reads, so opening the
             // hero/poster renders details instantly without a loading screen.
             cacheStorage.setString(

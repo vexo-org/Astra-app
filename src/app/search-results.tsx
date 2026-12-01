@@ -44,7 +44,6 @@ export default function SearchResultsScreen() {
 
   const searchableProviders = installedProviders;
 
-  // Active provider searched first, rest in installed order (Vega pattern)
   const orderedProviders = useMemo(() => {
     const active = activeProvider?.value;
     return [

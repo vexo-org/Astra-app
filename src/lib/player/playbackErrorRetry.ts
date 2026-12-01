@@ -3,7 +3,6 @@
  * connection, a timeout, a failed range request after a seek) is reloaded once
  * at the same position before the player gives up on it and switches server.
  *
- * Ported from Vega (src/lib/player/playbackErrorRetry.ts) for Astra parity.
  */
 
 /** A reloaded stream that keeps playing this long earns its retry back. */
