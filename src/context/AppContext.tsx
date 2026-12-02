@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
   useCallback,
@@ -35,6 +34,8 @@ import {
   importLocalFolder,
 } from '../services/media';
 import { downloadFileToSaf } from '../lib/downloadLocation';
+import { notificationService } from '../lib/services/Notification';
+import notifee, { type Event, type EventDetail } from '@notifee/react-native';
 import {
   mainStorage,
   cacheStorage,
@@ -379,6 +380,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const startDownloadRecord = useCallback(
     async (record: DownloadRecord) => {
       try {
+        // Vega parity: show a download progress notification and request
+        // permission once. Throttle updates to ~1s or whole-percent changes.
+        void notificationService.requestPermission();
+        void notificationService.showDownloadStarting(record.title, record.id);
+        void notificationService.updateDownloadSummary(
+          dataRef.current.downloads.filter((entry) => entry.status === 'active' || entry.status === 'queued').length,
+        );
+        let lastNotifiedPercent = -1;
+        let lastNotifiedAt = 0;
         const onProgress = ({ bytesWritten, totalBytes }: { bytesWritten: number; totalBytes: number }) => {
           const progress = totalBytes > 0 ? Math.min(100, (bytesWritten / totalBytes) * 100) : 0;
           patchDownload(record.id, {
@@ -387,6 +397,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
             totalBytes,
             status: 'active',
           });
+          const percent = Math.floor(progress);
+          const now = Date.now();
+          if (percent !== lastNotifiedPercent && now - lastNotifiedAt >= 1000) {
+            lastNotifiedPercent = percent;
+            lastNotifiedAt = now;
+            const label =
+              totalBytes > 0
+                ? `${(bytesWritten / 1048576).toFixed(1)} MB / ${(totalBytes / 1048576).toFixed(1)} MB • ${percent}%`
+                : `${percent}%`;
+            void notificationService.showDownloadProgress(
+              record.title,
+              record.id,
+              progress / 100,
+              label,
+              'pause',
+            );
+          }
         };
 
         if (record.downloadLocation?.type === 'saf') {
@@ -401,13 +428,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
             onProgress,
           );
           const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
-          if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+          if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+            void notificationService.cancelNotification(record.id);
+            return;
+          }
           patchDownload(record.id, {
             status: 'completed',
             progress: 100,
             destinationUri: safUri,
             resumeState: undefined,
           });
+          void notificationService.showDownloadComplete(record.title, record.id);
+          void notificationService.updateDownloadSummary(
+            dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
+          );
           return;
         }
 
@@ -429,7 +463,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         patchDownload(record.id, { status: 'active', error: undefined });
         const result = record.resumeState ? await task.resumeAsync() : await task.downloadAsync();
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
-        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+          void notificationService.cancelNotification(record.id);
+          return;
+        }
 
         if (result) {
           patchDownload(record.id, {
@@ -440,14 +477,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
             bytesWritten: result.size || latest.bytesWritten,
             resumeState: undefined,
           });
+          void notificationService.showDownloadComplete(record.title, record.id);
+          void notificationService.updateDownloadSummary(
+            dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
+          );
         }
       } catch (error) {
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
-        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') return;
+        if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+          void notificationService.cancelNotification(record.id);
+          return;
+        }
         patchDownload(record.id, {
           status: 'failed',
           error: error instanceof Error ? error.message : 'Download failed',
         });
+        void notificationService.showDownloadFailed(record.title, record.id);
+        void notificationService.updateDownloadSummary(
+          dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
+        );
       } finally {
         tasksRef.current.delete(record.id);
         scheduleWhenIdle(() => void pumpRef.current());
@@ -584,10 +632,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
         tasksRef.current.delete(id);
       }
       patchDownload(id, { status: 'cancelled', error: undefined });
+      void notificationService.cancelNotification(id);
+      void notificationService.updateDownloadSummary(
+        dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== id).length,
+      );
       setTimeout(() => void pumpRef.current(), 0);
     },
     [patchDownload],
   );
+
+  // Vega parity: handle download notification action buttons (Pause/Resume/Cancel).
+  useEffect(() => {
+    const handleAction = async (event: Event) => {
+      const detail = event.detail as EventDetail;
+      const actionId = detail?.pressAction?.id;
+      const downloadId = detail?.notification?.data?.downloadId;
+      if (!actionId || typeof downloadId !== 'string') return;
+      if (actionId === 'cancel-download') cancelDownload(downloadId);
+      else if (actionId === 'pause-download') await pauseDownload(downloadId);
+      else if (actionId === 'resume-download') resumeDownload(downloadId);
+    };
+    notifee.onForegroundEvent(handleAction);
+    notifee.onBackgroundEvent(handleAction);
+  }, [cancelDownload, pauseDownload, resumeDownload]);
 
   const retryDownload = useCallback(
     (id: string) => {
@@ -823,7 +890,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       continueWatching: [],
     }));
     await clearAppData();
-    await AsyncStorage.removeItem('astra.app-data.v1');
   }, [commit]);
 
   const value: AppContextValue = {

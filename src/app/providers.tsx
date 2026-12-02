@@ -274,6 +274,7 @@ export default function ProvidersScreen() {
 
     const providerKey = `${provider.source?.author || ''}:${provider.value}`;
     setInstallingProvider(providerKey);
+    const hadActiveProvider = !!activeProvider?.value;
     try {
       await extensionManager.installProvider(provider);
       loadProviders();
@@ -286,6 +287,15 @@ export default function ProvidersScreen() {
       if (!activeProvider?.value || !currentInstalled) {
         setActiveProvider(provider);
       }
+      // Force the shared provider library to re-read storage so the Home
+      // onboarding gate (which depends on the active provider) updates
+      // immediately instead of waiting for an AppState change.
+      syncFromStorage();
+      // First provider ever installed: take the user straight to Home so the
+      // "No provider installed" onboarding screen does not linger.
+      if (!hadActiveProvider) {
+        router.navigate('/');
+      }
     } catch (err) {
       showDialog(
         'Installation error',
@@ -295,7 +305,7 @@ export default function ProvidersScreen() {
     } finally {
       setInstallingProvider(null);
     }
-  }, [activeProvider, loadProviders, setActiveProvider, showDialog]);
+  }, [activeProvider, loadProviders, setActiveProvider, showDialog, syncFromStorage, router]);
 
   const handleUninstallProvider = useCallback((provider: ProviderExtension) => {
     if (!provider?.value) {

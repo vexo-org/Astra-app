@@ -5,10 +5,10 @@
  * ("Open provider website?"). No website is loaded until the user allows it.
  *
  * The decision can be remembered globally (Settings → Preferences → Provider
- * verification windows); the policy is persisted in AsyncStorage.
+ * verification windows); the policy is persisted in MMKV.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mainStorage } from '../storage/storageService';
 import { dismissWafOperations } from './wafSession';
 
 const POLICY_KEY = 'astra.verification-window-policy.v1';
@@ -47,7 +47,7 @@ export function getVerificationWindowPolicy(): VerificationWindowPolicy {
 /** Hydrate the persisted policy once at startup. */
 export async function loadVerificationWindowPolicy(): Promise<void> {
   try {
-    const raw = await AsyncStorage.getItem(POLICY_KEY);
+    const raw = mainStorage.getString(POLICY_KEY);
     if (raw === 'ask' || raw === 'allow' || raw === 'block') {
       policy = raw;
       emit();
@@ -60,7 +60,7 @@ export async function loadVerificationWindowPolicy(): Promise<void> {
 export function setVerificationWindowPolicy(next: VerificationWindowPolicy): void {
   policy = next;
   emit();
-  void AsyncStorage.setItem(POLICY_KEY, next).catch(() => {});
+  mainStorage.setString(POLICY_KEY, next);
 }
 
 export function getConsentRequests(): ConsentRequest[] {

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import Constants from 'expo-constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mainStorage } from '../storage/storageService';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // M3 settings storage). Hydrated once at module load; `getTmdbApiKey` reads it.
@@ -12,13 +12,9 @@ const getUserTmdbApiKeyRevision = (): number => 0;
 export const getCustomTmdbApiKey = (): string => cachedTmdbKey;
 export const setTmdbApiKey = (key: string): void => {
   cachedTmdbKey = (key ?? '').trim();
-  void AsyncStorage.setItem(TMDB_KEY_STORAGE, cachedTmdbKey).catch(() => {});
+  mainStorage.setString(TMDB_KEY_STORAGE, cachedTmdbKey);
 };
-void AsyncStorage.getItem(TMDB_KEY_STORAGE)
-  .then(v => {
-    cachedTmdbKey = v ?? '';
-  })
-  .catch(() => {});
+cachedTmdbKey = mainStorage.getString(TMDB_KEY_STORAGE) ?? '';
 
 export type TmdbMediaType = 'movie' | 'tv';
 

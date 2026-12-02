@@ -1,10 +1,16 @@
 import notifee, {
+  AndroidGroupAlertBehavior,
   AndroidImportance,
   AndroidLaunchActivityFlag,
   AuthorizationStatus,
   type EventDetail,
   type EventType,
 } from '@notifee/react-native';
+
+export interface NotificationAction {
+  title: string;
+  pressAction: { id: string };
+}
 
 export interface NotificationOptions {
   id: string;
@@ -19,11 +25,24 @@ export interface NotificationOptions {
     indeterminate?: boolean;
   };
   onlyAlertOnce?: boolean;
+  actions?: NotificationAction[];
+  groupId?: string;
+  sortKey?: string;
+  groupSummary?: boolean;
+  groupAlertBehavior?: AndroidGroupAlertBehavior;
+}
+
+const DOWNLOAD_GROUP = 'astra-downloads';
+const DOWNLOAD_COMPLETE_GROUP = 'astra-downloads-completed';
+
+function downloadSortKey(downloadId: string): string {
+  return downloadId.replace(/_E(\d+)$/, (_, num) => `_E${num.padStart(5, '0')}`);
 }
 
 class NotificationService {
   private _defaultChannelId = 'default';
   private _updateChannelId = 'update';
+  private _downloadChannelId = 'download';
   private initialized = false;
   private permissionRequest?: Promise<boolean>;
 
@@ -44,6 +63,12 @@ class NotificationService {
         name: 'Update Notifications',
         importance: AndroidImportance.DEFAULT,
         description: 'Notifications for provider updates',
+      });
+      await notifee.createChannel({
+        id: this._downloadChannelId,
+        name: 'Downloads',
+        importance: AndroidImportance.LOW,
+        description: 'Download progress and completion',
       });
       this.initialized = true;
     } catch (error) {
@@ -105,6 +130,15 @@ class NotificationService {
           ],
         },
         ...(options.progress ? { progress: options.progress } : {}),
+        ...(options.actions ? { actions: options.actions } : {}),
+        ...(options.groupId ? { groupId: options.groupId } : {}),
+        ...(options.sortKey ? { sortKey: options.sortKey } : {}),
+        ...(options.groupSummary !== undefined
+          ? { groupSummary: options.groupSummary }
+          : {}),
+        ...(options.groupAlertBehavior !== undefined
+          ? { groupAlertBehavior: options.groupAlertBehavior }
+          : {}),
         onlyAlertOnce: options.onlyAlertOnce || false,
       },
     });
@@ -112,6 +146,10 @@ class NotificationService {
 
   async displayUpdateNotification(options: NotificationOptions): Promise<void> {
     await this.displayNotification(options, this._updateChannelId);
+  }
+
+  async displayDownloadNotification(options: NotificationOptions): Promise<void> {
+    await this.displayNotification(options, this._downloadChannelId);
   }
 
   async showUpdateProgress(
@@ -128,9 +166,119 @@ class NotificationService {
     });
   }
 
+  // ---- Download notifications (Vega parity) ----
+
+  async showDownloadStarting(title: string, downloadId: string): Promise<void> {
+    await this.displayDownloadNotification({
+      id: downloadId,
+      title,
+      body: 'Starting download',
+      smallIcon: 'ic_download_notification',
+      data: { downloadId, navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_GROUP,
+      sortKey: downloadSortKey(downloadId),
+      progress: { max: 100, current: 0, indeterminate: true },
+      onlyAlertOnce: true,
+    });
+  }
+
+  async showDownloadQueued(title: string, downloadId: string): Promise<void> {
+    await this.displayDownloadNotification({
+      id: downloadId,
+      title,
+      body: 'Waiting to download',
+      smallIcon: 'ic_download_notification',
+      data: { downloadId, navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_GROUP,
+      sortKey: downloadSortKey(downloadId),
+      progress: { max: 100, current: 0, indeterminate: true },
+      onlyAlertOnce: true,
+    });
+  }
+
+  async showDownloadProgress(
+    title: string,
+    downloadId: string,
+    progress: number,
+    progressText: string,
+    action: 'pause' | 'resume' | 'none' = 'none',
+  ): Promise<void> {
+    const actions: NotificationAction[] = [];
+    if (action === 'pause') {
+      actions.push({ title: 'Pause', pressAction: { id: 'pause-download' } });
+    } else if (action === 'resume') {
+      actions.push({ title: 'Resume', pressAction: { id: 'resume-download' } });
+    }
+    actions.push({ title: 'Cancel', pressAction: { id: 'cancel-download' } });
+
+    const current = Math.min(Math.max(progress * 100, 0), 100);
+    await this.displayDownloadNotification({
+      id: downloadId,
+      title,
+      body: progressText,
+      smallIcon: 'ic_download_notification',
+      color: '#4CAF50',
+      data: { downloadId, navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_GROUP,
+      sortKey: downloadSortKey(downloadId),
+      progress: { max: 100, current, indeterminate: false },
+      actions,
+      onlyAlertOnce: true,
+    });
+  }
+
+  async showDownloadComplete(title: string, downloadId: string): Promise<void> {
+    await this.cancelNotification(downloadId);
+    await this.displayDownloadNotification({
+      id: `downloadComplete${downloadId}`,
+      title: 'Download complete',
+      body: title,
+      smallIcon: 'ic_download_notification',
+      data: { downloadId, navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_COMPLETE_GROUP,
+      sortKey: downloadSortKey(downloadId),
+    });
+  }
+
+  async showDownloadFailed(title: string, downloadId: string): Promise<void> {
+    await this.cancelNotification(downloadId);
+    await this.displayDownloadNotification({
+      id: `downloadFailed${downloadId}`,
+      title: 'Download failed',
+      body: title,
+      smallIcon: 'ic_download_notification',
+      data: { downloadId, navigationTarget: 'downloads' },
+    });
+  }
+
+  /** Group summary card showing the number of active downloads. */
+  async updateDownloadSummary(count: number): Promise<void> {
+    if (count <= 0) {
+      await this.cancelNotification('download-summary');
+      return;
+    }
+    await this.displayDownloadNotification({
+      id: 'download-summary',
+      title: count === 1 ? 'Download in progress' : 'Downloads in progress',
+      body: count === 1 ? '1 active download' : `${count} active downloads`,
+      smallIcon: 'ic_download_notification',
+      data: { navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_GROUP,
+      sortKey: '0000-summary',
+      groupSummary: true,
+      groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+      onlyAlertOnce: true,
+    });
+  }
+
   async cancelNotification(notificationId: string): Promise<void> {
     await this.ensureInitialized();
     await notifee.cancelNotification(notificationId);
+  }
+
+  async cancelAllNotifications(): Promise<void> {
+    await this.ensureInitialized();
+    await notifee.cancelAllNotifications();
   }
 }
 

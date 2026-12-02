@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from '../../lib/navigation/navShim';
 import { useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Image, StyleSheet, Text, View } from 'react-native';
 import { File } from 'expo-file-system';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
@@ -26,7 +26,6 @@ export default function DownloadsScreen() {
   const { colors, accent } = useTheme();
   const { data, pauseDownload, resumeDownload, cancelDownload, retryDownload, removeDownload } = useApp();
   const router = useRouter();
-  const { width } = useWindowDimensions();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -34,6 +33,11 @@ export default function DownloadsScreen() {
   const current = data.downloads.filter((entry) => entry.status !== 'completed');
   const completed = data.downloads.filter((entry) => entry.status === 'completed');
   const hasCards = completed.length > 0;
+
+  const posterFor = (record: DownloadRecord): string | undefined => {
+    if (!record.mediaId) return undefined;
+    return data.media.find((entry) => entry.id === record.mediaId)?.posterUri;
+  };
 
   const toggleSelection = (id: string) => {
     setSelectedIds((prev) => {
@@ -83,21 +87,27 @@ export default function DownloadsScreen() {
     }
   };
 
-  const itemSpacing = 10;
-  const availableWidth = width - 24;
-  const numColumns = Math.max(2, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
-  const itemWidth = (availableWidth - itemSpacing * (numColumns - 1)) / numColumns;
-
   const renderCurrentRow = (record: DownloadRecord) => {
     const failed = record.status === 'failed';
     const tint = failed ? colors.danger : accent.color;
+    const poster = posterFor(record);
+    const subtitle =
+      record.status === 'queued'
+        ? 'Queued'
+        : record.bytesWritten
+          ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
+          : record.url;
     return (
       <View
         key={record.id}
         style={[styles.currentCard, { backgroundColor: colors.surfaceContainerHigh, borderColor: colors.border }]}>
         <View style={styles.currentTop}>
           <View style={[styles.thumb, { backgroundColor: colors.surfaceContainerHighest }]}>
-            <Ionicons name="film-outline" size={26} color={accent.color} />
+            {poster ? (
+              <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <Ionicons name="film-outline" size={26} color={accent.color} />
+            )}
           </View>
           <View style={styles.currentText}>
             <View style={styles.currentTitleRow}>
@@ -112,9 +122,7 @@ export default function DownloadsScreen() {
               <ProgressBar progress={record.status === 'queued' ? 0 : record.progress} height={4} />
               <View style={styles.bytesRow}>
                 <Text style={[M3_TYPE.bodySmall, { color: colors.textMuted }]} numberOfLines={1}>
-                  {record.bytesWritten
-                    ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
-                    : record.url}
+                  {subtitle}
                 </Text>
               </View>
             </View>
@@ -127,20 +135,85 @@ export default function DownloadsScreen() {
 
         <View style={styles.currentActions}>
           {record.status === 'active' ? (
-            <ActionButton label="Pause" icon="pause" color={accent.color} onPress={() => void pauseDownload(record.id)} />
+            <ActionButton label="Pause" icon="pause" color={accent.color} background={colors.surfaceContainerHighest} onPress={() => void pauseDownload(record.id)} />
           ) : null}
           {record.status === 'paused' ? (
-            <ActionButton label="Resume" icon="play" color={accent.color} onPress={() => resumeDownload(record.id)} />
+            <ActionButton label="Resume" icon="play" color={accent.color} background={colors.surfaceContainerHighest} onPress={() => resumeDownload(record.id)} />
           ) : null}
           {failed || record.status === 'cancelled' ? (
-            <ActionButton label="Retry" icon="refresh" color={accent.color} onPress={() => retryDownload(record.id)} />
+            <ActionButton label="Retry" icon="refresh" color={accent.color} background={colors.surfaceContainerHighest} onPress={() => retryDownload(record.id)} />
           ) : null}
           {record.status === 'active' || record.status === 'paused' || record.status === 'queued' ? (
-            <ActionButton label="Cancel" icon="close" color={colors.danger} onPress={() => cancelDownload(record.id)} />
+            <ActionButton label="Cancel" icon="close" color={colors.onError} background={colors.danger} onPress={() => cancelDownload(record.id)} />
           ) : (
             <ActionButton label="Remove" icon="trash-outline" color={colors.textMuted} onPress={() => removeDownload(record.id)} />
           )}
         </View>
+      </View>
+    );
+  };
+
+  const renderDownloadedRow = (record: DownloadRecord) => {
+    const selected = selectedIds.has(record.id);
+    const poster = posterFor(record);
+    return (
+      <View
+        key={record.id}
+        style={[
+          styles.downloadedRow,
+          {
+            backgroundColor: colors.surfaceContainerHigh,
+            borderColor: selected && selectionMode ? accent.color : colors.border,
+          },
+        ]}>
+        <TVFocusable
+          accessibilityRole="button"
+          accessibilityLabel={`${selectionMode ? 'Select' : 'Play'} ${record.title}`}
+          onPress={() => {
+            if (selectionMode) toggleSelection(record.id);
+            else void openDownload(record);
+          }}
+          onLongPress={() => {
+            setSelectionMode(true);
+            toggleSelection(record.id);
+          }}
+          borderRadius={14}
+          focusBorderColor={accent.color}
+          style={styles.downloadedRowInner}>
+          {selectionMode ? (
+            <Ionicons
+              name={selected ? 'checkbox' : 'ellipse-outline'}
+              size={22}
+              color={accent.color}
+            />
+          ) : null}
+          <View style={[styles.rowThumb, { backgroundColor: colors.surfaceContainerHighest }]}>
+            {poster ? (
+              <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <Ionicons name="film-outline" size={20} color={accent.color} />
+            )}
+          </View>
+          <View style={styles.rowText}>
+            <Text style={[M3_TYPE.bodyLarge, { color: colors.text }]} numberOfLines={1}>
+              {record.title}
+            </Text>
+            <Text style={[M3_TYPE.bodySmall, { color: colors.textMuted }]} numberOfLines={1}>
+              {record.totalBytes ? formatBytes(record.totalBytes) : formatRelativeTime(record.updatedAt)}
+            </Text>
+          </View>
+        </TVFocusable>
+        {!selectionMode ? (
+          <TVFocusable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${record.title}`}
+            onPress={() => removeDownload(record.id)}
+            borderRadius={14}
+            focusBorderColor={colors.danger}
+            style={styles.deleteBtn}>
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+          </TVFocusable>
+        ) : null}
       </View>
     );
   };
@@ -168,20 +241,18 @@ export default function DownloadsScreen() {
         ) : null}
 
         <FlatList
-          data={selectionMode ? completed : completed}
-          key={`downloads-${numColumns}`}
+          data={completed}
+          key="downloads-list"
           keyExtractor={(item) => item.id}
-          numColumns={numColumns}
-          columnWrapperStyle={numColumns > 1 ? { gap: itemSpacing, justifyContent: 'flex-start' } : undefined}
           contentContainerStyle={{ paddingBottom: selectionMode ? 120 : 60 }}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             selectionMode ? undefined : (
               <View>
                 <View style={styles.headerRow}>
-<Text style={[M3_TYPE.headlineLarge, styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
-                  Downloads
-                </Text>
+                  <Text style={[M3_TYPE.headlineLarge, styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+                    Downloads
+                  </Text>
                   <View style={styles.row}>
                     {hasCards ? (
                       <TVFocusable
@@ -226,57 +297,7 @@ export default function DownloadsScreen() {
               </View>
             ) : undefined
           }
-          renderItem={({ item }) => {
-            const selected = selectedIds.has(item.id);
-            return (
-              <TVFocusable
-                style={{ width: itemWidth }}
-                onLongPress={() => {
-                  setSelectionMode(true);
-                  toggleSelection(item.id);
-                }}
-                onPress={() => {
-                  if (selectionMode) toggleSelection(item.id);
-                  else void openDownload(item);
-                }}
-                borderRadius={radii.lg}
-                focusBorderColor={accent.color}>
-                <View
-                  style={[
-                    styles.poster,
-                    {
-                      backgroundColor: selected ? colors.primaryContainer : colors.surfaceContainerHigh,
-                      borderColor: selected ? accent.color : 'transparent',
-                      borderWidth: selected ? 2 : 0,
-                    },
-                  ]}>
-                  {selectionMode ? (
-                    <View
-                      style={[
-                        styles.selectionCircle,
-                        {
-                          backgroundColor: selected ? accent.color : 'rgba(0,0,0,0.55)',
-                          borderColor: selected ? accent.color : 'rgba(255,255,255,0.6)',
-                        },
-                      ]}>
-                      {selected ? <Ionicons name="checkmark" size={14} color="#08080F" /> : null}
-                    </View>
-                  ) : null}
-                  <Text style={[M3_TYPE.headlineMediumEmphasized, { color: colors.textMuted }]}>
-                    {(item.title || '?').slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-                <Text
-                  style={[M3_TYPE.labelMediumEmphasized, styles.cardTitle, { color: selected ? colors.onPrimaryContainer : colors.text }]}
-                  numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={[M3_TYPE.labelSmall, styles.cardSubtitle, { color: selected ? colors.onPrimaryContainer : colors.textMuted }]} numberOfLines={1}>
-                  {formatRelativeTime(item.updatedAt)}
-                </Text>
-              </TVFocusable>
-            );
-          }}
+          renderItem={({ item }) => renderDownloadedRow(item)}
         />
       </View>
 
@@ -358,7 +379,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerTitle: { flex: 1, marginRight: 12 },
-  headerIconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   selectBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -394,24 +414,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  downloadedTitle: { paddingHorizontal: 18, marginBottom: 8 },
-  poster: {
-    height: 150,
-    borderRadius: radii.lg,
+  downloadedTitle: { paddingHorizontal: 18, marginBottom: 8, marginTop: 4 },
+  downloadedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 12,
+    marginVertical: 6,
+    minHeight: 76,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingRight: 8,
+  },
+  downloadedRowInner: {
+    flex: 1,
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  rowThumb: {
+    width: 64,
+    height: 48,
+    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardTitle: { marginTop: 7 },
-  cardSubtitle: { marginTop: 1 },
-  selectionCircle: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 12,
-    borderWidth: 1,
+  rowText: { flex: 1 },
+  deleteBtn: {
+    padding: 10,
+    minWidth: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

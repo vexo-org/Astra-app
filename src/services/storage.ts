@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { mainStorage } from '../lib/storage/storageService';
 import { defaultPlayerControlAppearance } from '../lib/player/controlStyle';
 import type { AppSettings, PersistedAppData } from '../types';
 
@@ -75,14 +75,14 @@ function mergePersisted(value: Partial<PersistedAppData> | null): PersistedAppDa
 
 export async function loadAppData(): Promise<PersistedAppData> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = mainStorage.getString(STORAGE_KEY);
     if (!raw) return emptyAppData;
     const merged = mergePersisted(JSON.parse(raw) as Partial<PersistedAppData>);
     try {
-      const migrated = await AsyncStorage.getItem(MIGRATION_ANTIDPI_KEY);
+      const migrated = mainStorage.getString(MIGRATION_ANTIDPI_KEY);
       if (!migrated) {
         merged.settings = { ...merged.settings, byeDpiEnabled: true };
-        await AsyncStorage.setItem(MIGRATION_ANTIDPI_KEY, '1');
+        mainStorage.setString(MIGRATION_ANTIDPI_KEY, '1');
       }
     } catch (error) {
       console.warn('[ASTRA] AntiDPI migration failed', error);
@@ -96,7 +96,7 @@ export async function loadAppData(): Promise<PersistedAppData> {
 
 export async function saveAppData(data: PersistedAppData) {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    mainStorage.setString(STORAGE_KEY, JSON.stringify(data));
   } catch (error) {
     console.warn('[ASTRA] Failed to save app data', error);
   }
@@ -104,7 +104,7 @@ export async function saveAppData(data: PersistedAppData) {
 
 export async function clearAppData() {
   try {
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    mainStorage.delete(STORAGE_KEY);
   } catch (error) {
     console.warn('[ASTRA] Failed to clear app data', error);
   }

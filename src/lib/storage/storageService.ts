@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { MMKVLoader } from 'react-native-mmkv-storage';
 
 /**
  * Interface for the StorageService class
@@ -24,41 +24,25 @@ export interface IStorageService {
 }
 
 /**
- * High-performance storage service backed by AsyncStorage with an in-memory
- * synchronous mirror for instant reads and background writes.
+ * High-performance storage service backed by MMKV (synchronous native reads and
+ * writes) with per-key revision tracking for change detection. Mirrors Vega's
+ * StorageService so consumers get instant, synchronous persistence.
  */
 export class StorageService implements IStorageService {
-  private readonly store = new Map<string, string | boolean | number>();
+  private readonly storage: ReturnType<MMKVLoader['initialize']>;
   private readonly keyRevisions = new Map<string, number>();
   private revision = 0;
   private clearedAt = 0;
-  private hydrated = false;
-  private readonly prefix: string;
 
   constructor(instanceId?: string) {
-    this.prefix = instanceId ? `astra_${instanceId}:` : 'astra_main:';
-    void this.hydrate();
+    const loader = new MMKVLoader();
+    this.storage = instanceId
+      ? loader.withInstanceID(instanceId).initialize()
+      : loader.initialize();
   }
 
-  async hydrate(): Promise<void> {
-    if (this.hydrated) return;
-    try {
-      const keys = await AsyncStorage.getAllKeys();
-      const scopedKeys = keys.filter((k) => k.startsWith(this.prefix));
-      if (scopedKeys.length > 0) {
-        const entries = await AsyncStorage.multiGet(scopedKeys);
-        for (const [fullKey, value] of entries) {
-          if (value != null) {
-            this.store.set(fullKey.slice(this.prefix.length), value);
-          }
-        }
-      }
-    } catch (error) {
-      console.warn('StorageService hydrate failed:', error);
-    } finally {
-      this.hydrated = true;
-    }
-  }
+  // MMKV is synchronous; hydrate is a no-op kept for interface compatibility.
+  async hydrate(): Promise<void> {}
 
   getRevision(key: string): number {
     return this.keyRevisions.get(key) ?? this.clearedAt;
@@ -68,52 +52,36 @@ export class StorageService implements IStorageService {
     this.keyRevisions.set(key, ++this.revision);
   }
 
-  private persist(key: string, value: string | boolean | number | null): void {
-    const fullKey = `${this.prefix}${key}`;
-    if (value === null) {
-      AsyncStorage.removeItem(fullKey).catch(() => {});
-    } else {
-      AsyncStorage.setItem(fullKey, String(value)).catch(() => {});
-    }
-  }
-
   getString(key: string): string | undefined {
-    const val = this.store.get(key);
-    return typeof val === 'string' ? val : undefined;
+    return this.storage.getString(key) ?? undefined;
   }
 
   setString(key: string, value: string): void {
-    this.store.set(key, value);
-    this.persist(key, value);
+    this.storage.setString(key, value);
     this.didWrite(key);
   }
 
   getBool(key: string, defaultValue?: boolean): boolean {
-    const val = this.store.get(key);
-    if (typeof val === 'boolean') return val;
-    if (typeof val === 'string') return val === 'true';
-    return defaultValue ?? false;
+    const value = this.storage.getBool(key);
+    return value == null ? defaultValue ?? false : value;
   }
 
   setBool(key: string, value: boolean): void {
-    this.store.set(key, value);
-    this.persist(key, value);
+    this.storage.setBool(key, value);
     this.didWrite(key);
   }
 
   getNumber(key: string): number | undefined {
-    const val = this.store.get(key);
-    if (typeof val === 'number') return val;
-    if (typeof val === 'string') {
-      const parsed = Number(val);
-      return Number.isFinite(parsed) ? parsed : undefined;
-    }
-    return undefined;
+    // Numbers are stored as strings to preserve floating-point precision
+    // (e.g. playback positions); MMKV only exposes integer accessors.
+    const raw = this.storage.getString(key);
+    if (raw == null) return undefined;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : undefined;
   }
 
   setNumber(key: string, value: number): void {
-    this.store.set(key, value);
-    this.persist(key, value);
+    this.storage.setString(key, String(value));
     this.didWrite(key);
   }
 
@@ -141,30 +109,37 @@ export class StorageService implements IStorageService {
   }
 
   delete(key: string): void {
-    this.store.delete(key);
-    this.persist(key, null);
+    this.storage.removeItem(key);
     this.didWrite(key);
   }
 
   contains(key: string): boolean {
-    return this.store.has(key);
+    return (
+      this.storage.getString(key) !== undefined ||
+      this.storage.getBool(key) !== undefined
+    );
   }
 
   hasKey(key: string): boolean {
-    return this.store.has(key);
+    return this.storage.indexer.hasKey(key);
   }
 
   clearAll(): void {
-    const scopedKeys = Array.from(this.store.keys());
-    for (const k of scopedKeys) {
-      this.delete(k);
-    }
+    this.storage.clearStore();
     this.keyRevisions.clear();
     this.clearedAt = ++this.revision;
   }
 
   async getKeys(): Promise<string[]> {
-    return Array.from(this.store.keys());
+    if (this.storage?.indexer?.getKeys) {
+      try {
+        const keys = await this.storage.indexer.getKeys();
+        return Array.isArray(keys) ? keys : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
   }
 }
 
