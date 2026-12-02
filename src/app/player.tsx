@@ -146,6 +146,7 @@ type PlayerParams = {
   url?: string;
   streams?: string;
   seasonTitle?: string;
+  positionSeconds?: number;
 };
 
 export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
@@ -443,6 +444,45 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     progressUpdateIntervalMs: 250,
     playInBackground: data.settings.backgroundPlayback,
   });
+
+  // Vega parity: auto-resume provider (online) playback from the saved
+  // Continue Watching position. details.tsx passes `positionSeconds` on the
+  // Resume action; otherwise fall back to the stored Continue Watching entry.
+  // The seek is applied once per episode when the video reports readyToPlay.
+  const resumeAppliedRef = useRef(false);
+  const providerResumeRef = useRef(0);
+  providerResumeRef.current = (() => {
+    if (!isProviderMode) return 0;
+    const fromParam = Number(params.positionSeconds);
+    const existing = continueWatchingId
+      ? data.continueWatching.find((entry) => entry.id === continueWatchingId)
+      : undefined;
+    const saved =
+      Number.isFinite(fromParam) && fromParam > 0
+        ? fromParam
+        : existing?.positionSeconds ?? 0;
+    const dur = existing?.durationSeconds ?? player.duration ?? 0;
+    if (!Number.isFinite(saved) || saved <= 5) return 0;
+    if (isWatched(saved, dur)) return 0;
+    return saved;
+  })();
+  useEffect(() => {
+    resumeAppliedRef.current = false;
+  }, [continueWatchingId]);
+  useEffect(() => {
+    if (!isProviderMode) return undefined;
+    const sub = player.addListener('statusChange', (payload: any) => {
+      if (payload?.status !== 'readyToPlay') return;
+      if (resumeAppliedRef.current) return;
+      const target = providerResumeRef.current;
+      if (target > 5 && player.currentTime < 5) {
+        player.currentTime = target;
+        setCurrentTime(target);
+        resumeAppliedRef.current = true;
+      }
+    });
+    return () => sub.remove();
+  }, [player, isProviderMode]);
 
   // Pinch-to-zoom (Vega parity). RNV's `videoZoom` prop zooms the video content
   // on Android; on iOS a CSS transform is used instead. 1 = fit to screen.
