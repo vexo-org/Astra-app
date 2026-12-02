@@ -14,7 +14,8 @@ import { getPlayerVolumeLevels } from '../lib/playerVolume';
 import { SystemBars } from 'react-native-edge-to-edge';
 import Video from 'react-native-video';
 
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from '../lib/navigation/navShim';
+import type { AppScreenProps } from '../lib/navigation/navigationRef';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -128,23 +129,27 @@ function formatClockTime(): string {
   return `${hours}:${minutes} ${ampm}`;
 }
 
-export default function PlayerScreen() {
-  const params = useLocalSearchParams<{
-    id?: string;
-    episodeId?: string;
-    link?: string;
-    provider?: string;
-    type?: string;
-    title?: string;
-    episodeTitle?: string;
-    image?: string;
-    sourceLink?: string;
-    episodeLink?: string;
-    episodesMeta?: string;
-    url?: string;
-    streams?: string;
-    seasonTitle?: string;
-  }>();
+// Vega parity: read params straight from React Navigation's route (NativeStackScreenProps),
+// exactly like Vega's Player (`const Player = ({ route }: Props)` → `route.params.X`).
+type PlayerParams = {
+  id?: string;
+  episodeId?: string;
+  link?: string;
+  provider?: string;
+  type?: string;
+  title?: string;
+  episodeTitle?: string;
+  image?: string;
+  sourceLink?: string;
+  episodeLink?: string;
+  episodesMeta?: string;
+  url?: string;
+  streams?: string;
+  seasonTitle?: string;
+};
+
+export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
+  const params = route.params as PlayerParams;
   const router = useRouter();
   const { data, updateProgress, updateSettings } = useApp();
   const { accent, colors } = useTheme();
@@ -170,6 +175,28 @@ export default function PlayerScreen() {
   const [showControls, setShowControls] = useState(true);
   const [controlsVisibleAt, setControlsVisibleAt] = useState(() => Date.now());
   const [screenLocked, setScreenLocked] = useState(false);
+  // Vega parity: when locked, controls hide; tapping the screen reveals the unlock
+  // button (showUnlockButton) which auto-hides after 10s.
+  const [showUnlockButton, setShowUnlockButton] = useState(false);
+  const unlockButtonTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Vega parity: unlock button slide+fade animation (translateY -150 → 0, opacity 0 → 1).
+  const lockButtonTranslateY = useSharedValue(-150);
+  const lockButtonOpacity = useSharedValue(0);
+  const lockButtonStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: lockButtonTranslateY.value }],
+    opacity: lockButtonOpacity.value,
+  }));
+  useEffect(() => {
+    const shouldShow = screenLocked && showUnlockButton;
+    lockButtonTranslateY.value = withTiming(shouldShow ? 0 : -150, { duration: 250 });
+    lockButtonOpacity.value = withTiming(shouldShow ? 1 : 0, { duration: 250 });
+  }, [screenLocked, showUnlockButton, lockButtonTranslateY, lockButtonOpacity]);
+  useEffect(
+    () => () => {
+      if (unlockButtonTimerRef.current) clearTimeout(unlockButtonTimerRef.current);
+    },
+    [],
+  );
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [sheetType, setSheetType] = useState<SettingsTab>('playback');
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
@@ -214,6 +241,8 @@ export default function PlayerScreen() {
   const [sleepToast, setSleepToast] = useState<string | null>(null);
   const [decoderMode, setDecoderMode] = useState<'hardware' | 'software'>('hardware');
   const [decoderToast, setDecoderToast] = useState<string | null>(null);
+  // Vega parity: single player toast for lock/unlock (reuses toastPill/toastText).
+  const [lockToast, setLockToast] = useState<string | null>(null);
   const decoderModeRef = useRef<'hardware' | 'software'>('hardware');
 
   useEffect(() => { decoderModeRef.current = decoderMode; }, [decoderMode]);
@@ -531,6 +560,10 @@ export default function PlayerScreen() {
             ToastAndroid.show('Playback interrupted, retrying', ToastAndroid.SHORT);
             setTimeout(() => setReloadKey((k) => k + 1), 600);
           } else {
+            ToastAndroid.show(
+              'Video could not be played, try again later',
+              ToastAndroid.SHORT,
+            );
             setStreamError('Failed to load stream. Please try again.');
             setIsResolvingStream(false);
           }
@@ -719,6 +752,10 @@ export default function PlayerScreen() {
           ToastAndroid.show('Playback interrupted, retrying', ToastAndroid.SHORT);
           setTimeout(() => setReloadKey((k) => k + 1), 600);
         } else {
+          ToastAndroid.show(
+            'Video could not be played, try again later',
+            ToastAndroid.SHORT,
+          );
           setStreamError('Failed to load stream. Please try again.');
         }
       }
@@ -820,8 +857,8 @@ export default function PlayerScreen() {
         player.pause();
         setSleepTimer(SLEEP_TIMER_OFF);
         setSleepMinutesLeft(null);
-        setSleepToast('Sleep timer finished — playback paused');
-        setTimeout(() => setSleepToast(null), 3500);
+        setSleepToast('Sleep timer: playback paused');
+        setTimeout(() => setSleepToast(null), 3000);
       } else {
         setSleepMinutesLeft(getSleepMinutesLeft(sleepTimer));
       }
@@ -894,7 +931,7 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     let anim: Animated.CompositeAnimation;
-    if (showControls || screenLocked) {
+    if (showControls && !screenLocked) {
       anim = Animated.timing(controlsOpacityAnim, {
         toValue: 1,
         duration: 220,
@@ -1266,10 +1303,16 @@ export default function PlayerScreen() {
         // Native switch unavailable (e.g. no video loaded) — revert.
         decoderModeRef.current = current;
         setDecoderMode(current);
-        setDecoderToast(null);
+        setDecoderToast('Could not change the video decoder');
+        setTimeout(() => setDecoderToast(null), 2500);
         return;
       }
-      setDecoderMode(actual);
+      if (actual.mode !== next) {
+        // Vega parity: requested decoder unavailable, native kept a different one.
+        setDecoderToast('Selected decoder unavailable. Keeping the current decoder.');
+        setTimeout(() => setDecoderToast(null), 2500);
+      }
+      setDecoderMode(actual.mode);
     })();
   }, []);
 
@@ -1282,7 +1325,13 @@ export default function PlayerScreen() {
           setSettingsVisible(true);
           break;
         case 'lock':
-          setScreenLocked((prev) => !prev);
+          // Vega parity: locking hides all controls; the unlock button only appears
+          // after tapping the screen (handled by the locked tap-catcher).
+          setScreenLocked(true);
+          setShowUnlockButton(false);
+          setShowControls(false);
+          setLockToast('Player Locked');
+          setTimeout(() => setLockToast(null), 2000);
           break;
         case 'cast':
           handleCastPress();
@@ -1326,6 +1375,8 @@ export default function PlayerScreen() {
         case 'next':
           if (nextEpisode) {
             playNextEpisodeNow();
+          } else {
+            ToastAndroid.show('No more episodes', ToastAndroid.SHORT);
           }
           break;
         default:
@@ -1562,6 +1613,17 @@ export default function PlayerScreen() {
     );
   };
 
+  // Vega parity: keep ALL hooks above the conditional early returns below so the
+  // hook order stays stable across renders (avoids "Rendered more hooks" crash).
+  const videoResizeMode: 'none' | 'cover' | 'stretch' | 'contain' =
+    contentFit === 'cover' ? 'cover' : contentFit === 'stretch' ? 'stretch' : 'contain';
+
+  // Reset zoom to fit when the resize mode changes (Vega parity).
+  useEffect(() => {
+    zoomStartScale.value = 1;
+    zoomScale.value = withTiming(1, { duration: 180 });
+  }, [videoResizeMode, zoomScale, zoomStartScale]);
+
   // Vega pattern: stream resolution loading - full screen overlay
   if (isResolvingStream) {
     return (
@@ -1625,23 +1687,14 @@ export default function PlayerScreen() {
             localStyles.statusButtonRow,
             { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
           ]}>
-          <MaterialCommunityIcons name="server" size={20} color={colors.primary} />
-          <Text style={[localStyles.statusButtonText, { color: colors.primary }]}>
+          <MaterialCommunityIcons name="server" size={20} color="#FFFFFF" />
+          <Text style={[localStyles.statusButtonText, { color: '#FFFFFF' }]}>
             {serverStream?.server || 'Change server'}
           </Text>
         </Pressable>
       </View>
     );
   }
-
-  const videoResizeMode: 'none' | 'cover' | 'stretch' | 'contain' =
-    contentFit === 'cover' ? 'cover' : contentFit === 'stretch' ? 'stretch' : 'contain';
-
-  // Reset zoom to fit when the resize mode changes (Vega parity).
-  useEffect(() => {
-    zoomStartScale.value = 1;
-    zoomScale.value = withTiming(1, { duration: 180 });
-  }, [videoResizeMode, zoomScale, zoomStartScale]);
 
   return (
     <View style={[localStyles.playerScreen, { backgroundColor: '#000' }]}>
@@ -1666,10 +1719,7 @@ export default function PlayerScreen() {
               fontSize: subtitleQuickStyle.fontSize,
               paddingBottom: subtitleQuickStyle.paddingBottom,
             }}
-            style={[
-              localStyles.playerVideo,
-              { opacity: screenLocked ? 0.65 : 1 },
-            ]}
+            style={[localStyles.playerVideo]}
           />
         </ReanimatedAnimated.View>
       ) : null}
@@ -1726,12 +1776,14 @@ export default function PlayerScreen() {
       <Animated.View
         pointerEvents="box-none"
         style={[localStyles.controlsOverlay, { opacity: controlsOpacityAnim } as any]}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.55)']}
-          locations={[0, 0.5, 1]}
-          style={localStyles.controlsScrim}
-          pointerEvents="none"
-        />
+        {!screenLocked && (
+          <LinearGradient
+            colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.55)']}
+            locations={[0, 0.5, 1]}
+            style={localStyles.controlsScrim}
+            pointerEvents="none"
+          />
+        )}
         <View
           pointerEvents={showControls || screenLocked ? 'box-none' : 'none'}
           style={[localStyles.topHeader, { paddingTop: 10 }]}>
@@ -1774,23 +1826,6 @@ export default function PlayerScreen() {
                   </View>
                 </View>
               </>
-            )}
-            {/* Lock button absolutely positioned at top-right (Vega: absolute top-3 right-5) */}
-            {screenLocked && (
-              <TVFocusable
-                accessibilityLabel="Unlock screen"
-                onPress={() => {
-                  setScreenLocked(false);
-                  revealControls();
-                }}
-                borderRadius={20}
-                style={[localStyles.lockBtnTop, localStyles.unlockBtn]}>
-                <MaterialCommunityIcons
-                  name="lock-outline"
-                  size={24}
-                  color={BOTTOM_CONTROL_ICON_COLOR}
-                />
-              </TVFocusable>
             )}
           </View>
         </View>
@@ -1903,6 +1938,48 @@ export default function PlayerScreen() {
         </Animated.View>
       </Animated.View>
 
+      {/* Vega parity: when locked, all controls are hidden. A transparent full-screen
+          tap-catcher reveals the unlock button on tap (auto-hides after 10s). */}
+      {screenLocked && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show unlock button"
+          onPress={() => {
+            if (showUnlockButton) {
+              setShowUnlockButton(false);
+              return;
+            }
+            setShowUnlockButton(true);
+            if (unlockButtonTimerRef.current) clearTimeout(unlockButtonTimerRef.current);
+            unlockButtonTimerRef.current = setTimeout(() => setShowUnlockButton(false), 10000);
+          }}
+          style={localStyles.lockedTapCatcher}
+        />
+      )}
+      {screenLocked && showUnlockButton && (
+        <ReanimatedAnimated.View
+          pointerEvents="box-none"
+          style={[localStyles.lockBtnTop, { zIndex: 50 }, lockButtonStyle]}>
+          <TVFocusable
+            accessibilityLabel="Unlock screen"
+            onPress={() => {
+              setScreenLocked(false);
+              setShowUnlockButton(false);
+              revealControls();
+              setLockToast('Player Unlocked');
+              setTimeout(() => setLockToast(null), 2000);
+            }}
+            borderRadius={20}
+            style={localStyles.unlockBtn}>
+            <MaterialCommunityIcons
+              name="lock-outline"
+              size={24}
+              color={BOTTOM_CONTROL_ICON_COLOR}
+            />
+          </TVFocusable>
+        </ReanimatedAnimated.View>
+      )}
+
       {sleepToast ? (
         <View style={localStyles.toastPill}>
           <MaterialCommunityIcons name="timer-off-outline" size={16} color={accent.color} />
@@ -1913,6 +1990,12 @@ export default function PlayerScreen() {
       {decoderToast ? (
         <View style={localStyles.toastPill}>
           <Text style={localStyles.toastText}>{decoderToast}</Text>
+        </View>
+      ) : null}
+
+      {lockToast ? (
+        <View style={localStyles.toastPill}>
+          <Text style={localStyles.toastText}>{lockToast}</Text>
         </View>
       ) : null}
 
@@ -2019,7 +2102,10 @@ export default function PlayerScreen() {
             }
           } catch (err) {
             console.warn('Failed to add search subtitle:', err);
-            ToastAndroid.show('Could not add subtitle', ToastAndroid.SHORT);
+            ToastAndroid.show(
+              'Could not load an external subtitle. Try adding it again.',
+              ToastAndroid.LONG,
+            );
           }
         }}
         searchQuery={subtitleSearchQuery}
@@ -2133,6 +2219,10 @@ const localStyles = StyleSheet.create({
     ...absoluteFill,
     backgroundColor: 'transparent',
     zIndex: 30,
+  },
+  lockedTapCatcher: {
+    ...absoluteFill,
+    zIndex: 40,
   },
   controlsScrim: {
     ...absoluteFill,
@@ -2362,7 +2452,7 @@ const localStyles = StyleSheet.create({
     top: 60,
     alignSelf: 'center',
     backgroundColor: 'rgba(0,0,0,0.5)',
-    Radius: radii.pill,
+    borderRadius: radii.pill,
     paddingHorizontal: 14,
     paddingVertical: 7,
     zIndex: 55,

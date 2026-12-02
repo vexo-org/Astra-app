@@ -1,6 +1,7 @@
 import React, { forwardRef } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTVFocusBorderColor } from '../../lib/tv/useTVFocusBorderColor';
+import { isTV } from '../../lib/tv/constants';
 
 type Props = React.ComponentProps<typeof Pressable> & {
   focusRadius?: number;
@@ -29,7 +30,7 @@ const TVFocusPressable = forwardRef<View, Props>(function TVFocusPressableView(
               left: 0,
               borderRadius: focusRadius,
               borderWidth: focusWidth,
-              borderColor: state.focused ? color : 'transparent',
+              borderColor: isTV && state.focused ? color : 'transparent',
             }}
           />
         </>
