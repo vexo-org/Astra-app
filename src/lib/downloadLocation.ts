@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { File } from 'expo-file-system';
+import { DownloadTask, File } from 'expo-file-system';
 import { cacheStorage } from './storage/storageService';
 
 export type SafDownloadLocation = {
@@ -121,26 +121,33 @@ export const downloadFileToSaf = async (
     bytesWritten: number;
     totalBytes: number;
   }) => void,
-): Promise<string> => {
-  const safUri = await FileSystem.StorageAccessFramework.createFileAsync(
-    safDirUri,
-    fileName,
-    mimeTypeFor(fileType),
-  );
-  const task = File.createDownloadTask(url, new File(safUri), {
-    headers,
-    onProgress: (progress) => {
-      if (onProgress) {
-        onProgress({
-          bytesWritten: progress.bytesWritten,
-          totalBytes: progress.totalBytes,
-        });
-      }
-    },
-  });
-  const result = await task.downloadAsync();
+  onTask?: (task: DownloadTask) => void,
+  resumeState?: unknown,
+): Promise<string | null> => {
+  const progress = (p: { bytesWritten: number; totalBytes: number }) => {
+    if (onProgress) {
+      onProgress({ bytesWritten: p.bytesWritten, totalBytes: p.totalBytes });
+    }
+  };
+  let task: DownloadTask;
+  if (resumeState) {
+    task = DownloadTask.fromSavable(resumeState as never, { onProgress: progress });
+  } else {
+    const safUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      safDirUri,
+      fileName,
+      mimeTypeFor(fileType),
+    );
+    task = File.createDownloadTask(url, new File(safUri), {
+      headers,
+      onProgress: progress,
+    });
+  }
+  if (onTask) onTask(task);
+  // Resolves with the file on completion, or null when the task is paused.
+  const result = resumeState ? await task.resumeAsync() : await task.downloadAsync();
   if (!result) {
-    throw new Error('Download failed');
+    return null;
   }
   return result.uri;
 };

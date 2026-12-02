@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from '../../lib/navigation/navShim';
 import { useState } from 'react';
-import { Alert, FlatList, Image, StyleSheet, Text, View } from 'react-native';
-import { File } from 'expo-file-system';
+import { FlatList, Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { AppButton } from '../../components/common/AppButton';
@@ -11,7 +10,8 @@ import { DownloadSheet } from '../../components/DownloadSheet';
 import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
 import type { DownloadRecord, DownloadStatus } from '../../types';
-import { formatBytes, formatRelativeTime } from '../../utils';
+import { formatBytes } from '../../utils';
+import { groupCompletedDownloads, groupSubtitle, type DownloadedMediaGroup } from '../../lib/downloadLibrary';
 
 const statusLabels: Record<DownloadStatus, string> = {
   queued: 'Queued',
@@ -26,15 +26,23 @@ export default function DownloadsScreen() {
   const { colors, accent } = useTheme();
   const { data, pauseDownload, resumeDownload, cancelDownload, retryDownload, removeDownload } = useApp();
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const current = data.downloads.filter((entry) => entry.status !== 'completed');
-  const completed = data.downloads.filter((entry) => entry.status === 'completed');
-  const hasCards = completed.length > 0;
+  const groups = groupCompletedDownloads(data.downloads);
+  const hasCards = groups.length > 0;
+  const allCardIds = groups.map((group) => group.id);
+
+  const itemSpacing = 10;
+  const availableWidth = width - 24;
+  const numColumns = Math.max(2, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
+  const itemWidth = (availableWidth - itemSpacing * (numColumns - 1)) / numColumns;
 
   const posterFor = (record: DownloadRecord): string | undefined => {
+    if (record.posterUri) return record.posterUri;
     if (!record.mediaId) return undefined;
     return data.media.find((entry) => entry.id === record.mediaId)?.posterUri;
   };
@@ -55,36 +63,25 @@ export default function DownloadsScreen() {
 
   const selectAll = () => {
     setSelectedIds((prev) =>
-      prev.size === completed.length ? new Set() : new Set(completed.map((entry) => entry.id)),
+      prev.size === groups.length ? new Set() : new Set(allCardIds),
     );
   };
 
   const invertSelection = () => {
     setSelectedIds((prev) => {
       const next = new Set<string>();
-      for (const entry of completed) if (!prev.has(entry.id)) next.add(entry.id);
+      for (const id of allCardIds) if (!prev.has(id)) next.add(id);
       return next;
     });
   };
 
-  const isAllSelected = completed.length > 0 && selectedIds.size === completed.length;
+  const isAllSelected = groups.length > 0 && selectedIds.size === groups.length;
 
   const removeSelected = () => {
-    selectedIds.forEach((id) => removeDownload(id));
+    groups
+      .filter((group) => selectedIds.has(group.id))
+      .forEach((group) => group.items.forEach((item) => removeDownload(item.id)));
     exitSelection();
-  };
-
-  const openDownload = async (record: DownloadRecord) => {
-    if (record.mediaId) {
-      router.push({ pathname: '/details', params: { id: record.mediaId } });
-      return;
-    }
-    if (!record.destinationUri) return;
-    try {
-      await File.preview(new File(record.destinationUri), { title: record.title || 'Downloaded media' });
-    } catch (error) {
-      Alert.alert('Cannot open file', error instanceof Error ? error.message : 'No app can preview this file.');
-    }
   };
 
   const renderCurrentRow = (record: DownloadRecord) => {
@@ -153,68 +150,59 @@ export default function DownloadsScreen() {
     );
   };
 
-  const renderDownloadedRow = (record: DownloadRecord) => {
-    const selected = selectedIds.has(record.id);
-    const poster = posterFor(record);
+  const renderDownloadedCard = (group: DownloadedMediaGroup) => {
+    const selected = selectedIds.has(group.id);
+    const poster = group.posterUri;
     return (
-      <View
-        key={record.id}
-        style={[
-          styles.downloadedRow,
-          {
-            backgroundColor: colors.surfaceContainerHigh,
-            borderColor: selected && selectionMode ? accent.color : colors.border,
-          },
-        ]}>
-        <TVFocusable
-          accessibilityRole="button"
-          accessibilityLabel={`${selectionMode ? 'Select' : 'Play'} ${record.title}`}
-          onPress={() => {
-            if (selectionMode) toggleSelection(record.id);
-            else void openDownload(record);
-          }}
-          onLongPress={() => {
-            setSelectionMode(true);
-            toggleSelection(record.id);
-          }}
-          borderRadius={14}
-          focusBorderColor={accent.color}
-          style={styles.downloadedRowInner}>
+      <TVFocusable
+        key={group.id}
+        style={{ width: itemWidth }}
+        onLongPress={() => {
+          setSelectionMode(true);
+          toggleSelection(group.id);
+        }}
+        onPress={() => {
+          if (selectionMode) toggleSelection(group.id);
+          else router.push({ pathname: '/downloaded-details', params: { groupId: group.id } });
+        }}
+        borderRadius={radii.lg}
+        focusBorderColor={accent.color}>
+        <View
+          style={[
+            styles.poster,
+            {
+              backgroundColor: selected ? colors.primaryContainer : colors.surfaceContainerHigh,
+              borderColor: selected ? accent.color : 'transparent',
+              borderWidth: selected ? 2 : 0,
+            },
+          ]}>
+          {poster ? (
+            <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <Ionicons name="play-circle" size={40} color={accent.color} />
+          )}
           {selectionMode ? (
-            <Ionicons
-              name={selected ? 'checkbox' : 'ellipse-outline'}
-              size={22}
-              color={accent.color}
-            />
+            <View
+              style={[
+                styles.selectionCircle,
+                {
+                  backgroundColor: selected ? accent.color : 'rgba(0,0,0,0.55)',
+                  borderColor: selected ? accent.color : 'rgba(255,255,255,0.6)',
+                },
+              ]}>
+              {selected ? <Ionicons name="checkmark" size={14} color="#08080F" /> : null}
+            </View>
           ) : null}
-          <View style={[styles.rowThumb, { backgroundColor: colors.surfaceContainerHighest }]}>
-            {poster ? (
-              <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            ) : (
-              <Ionicons name="film-outline" size={20} color={accent.color} />
-            )}
-          </View>
-          <View style={styles.rowText}>
-            <Text style={[M3_TYPE.bodyLarge, { color: colors.text }]} numberOfLines={1}>
-              {record.title}
-            </Text>
-            <Text style={[M3_TYPE.bodySmall, { color: colors.textMuted }]} numberOfLines={1}>
-              {record.totalBytes ? formatBytes(record.totalBytes) : formatRelativeTime(record.updatedAt)}
-            </Text>
-          </View>
-        </TVFocusable>
-        {!selectionMode ? (
-          <TVFocusable
-            accessibilityRole="button"
-            accessibilityLabel={`Delete ${record.title}`}
-            onPress={() => removeDownload(record.id)}
-            borderRadius={14}
-            focusBorderColor={colors.danger}
-            style={styles.deleteBtn}>
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-          </TVFocusable>
-        ) : null}
-      </View>
+        </View>
+        <Text
+          style={[M3_TYPE.labelMediumEmphasized, styles.cardTitle, { color: selected ? colors.onPrimaryContainer : colors.text }]}
+          numberOfLines={1}>
+          {group.title}
+        </Text>
+        <Text style={[M3_TYPE.labelSmall, styles.cardSubtitle, { color: selected ? colors.onPrimaryContainer : colors.textMuted }]} numberOfLines={1}>
+          {groupSubtitle(group)}
+        </Text>
+      </TVFocusable>
     );
   };
 
@@ -241,9 +229,11 @@ export default function DownloadsScreen() {
         ) : null}
 
         <FlatList
-          data={completed}
-          key="downloads-list"
+          data={groups}
+          key={`downloads-${numColumns}`}
           keyExtractor={(item) => item.id}
+          numColumns={numColumns}
+          columnWrapperStyle={numColumns > 1 ? { gap: itemSpacing, justifyContent: 'flex-start' } : undefined}
           contentContainerStyle={{ paddingBottom: selectionMode ? 120 : 60 }}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
@@ -280,7 +270,7 @@ export default function DownloadsScreen() {
                   </View>
                 ) : null}
 
-                {completed.length > 0 ? (
+                {groups.length > 0 ? (
                   <Text style={[M3_TYPE.titleLargeEmphasized, styles.downloadedTitle, { color: colors.text }]}>Downloaded</Text>
                 ) : null}
               </View>
@@ -297,7 +287,7 @@ export default function DownloadsScreen() {
               </View>
             ) : undefined
           }
-          renderItem={({ item }) => renderDownloadedRow(item)}
+          renderItem={({ item }) => renderDownloadedCard(item)}
         />
       </View>
 
@@ -415,38 +405,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   downloadedTitle: { paddingHorizontal: 18, marginBottom: 8, marginTop: 4 },
-  downloadedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 12,
-    marginVertical: 6,
-    minHeight: 76,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingRight: 8,
-  },
-  downloadedRowInner: {
-    flex: 1,
-    minHeight: 76,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  rowThumb: {
-    width: 64,
-    height: 48,
-    borderRadius: 10,
+  poster: {
+    aspectRatio: 2 / 3,
+    borderRadius: radii.lg,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowText: { flex: 1 },
-  deleteBtn: {
-    padding: 10,
-    minWidth: 44,
-    minHeight: 44,
+  cardTitle: { marginTop: 7 },
+  cardSubtitle: { marginTop: 1 },
+  selectionCircle: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

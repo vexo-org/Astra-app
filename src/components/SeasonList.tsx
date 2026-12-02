@@ -133,6 +133,7 @@ export default function SeasonList({
   providerValue,
   metaTitle,
   type,
+  poster,
   onPlayEpisode,
   onPlayDirect,
 }: SeasonListProps) {
@@ -289,8 +290,9 @@ export default function SeasonList({
         const stream = streams?.[0];
         if (!stream?.link) throw new Error('No stream available');
         const payload = {
-          title: item.title || metaTitle,
+          title: metaTitle || item.title || 'Untitled download',
           url: stream.link,
+          posterUri: poster?.poster,
           headers: stream.headers as Record<string, string> | undefined,
           fileType: stream.type,
         };

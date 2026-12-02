@@ -66,6 +66,9 @@ function resolveTarget(args: NavigateArgs): {
     if (path === '/details') {
       return { screen: 'TabStack', params: { screen: 'HomeStack', params: { screen: 'Info' } } };
     }
+    if (path === '/downloaded-details') {
+      return { screen: 'TabStack', params: { screen: 'DownloadsStack', params: { screen: 'DownloadedDetails' } } };
+    }
     if (path === '/player') {
       return { screen: 'Player' };
     }
@@ -84,6 +87,9 @@ function resolveTarget(args: NavigateArgs): {
   if (path === '/player') return { screen: 'Player', params };
   if (path === '/details') {
     return { screen: 'TabStack', params: { screen: 'HomeStack', params: { screen: 'Info', params } } };
+  }
+  if (path === '/downloaded-details') {
+    return { screen: 'TabStack', params: { screen: 'DownloadsStack', params: { screen: 'DownloadedDetails', params } } };
   }
   if (path === '/catalog') {
     return { screen: 'TabStack', params: { screen: 'HomeStack', params: { screen: 'ScrollList', params } } };

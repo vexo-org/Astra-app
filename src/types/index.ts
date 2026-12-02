@@ -87,6 +87,7 @@ export type DownloadStatus =
 export interface DownloadRecord {
   id: string;
   mediaId?: string;
+  posterUri?: string;
   title: string;
   url: string;
   headers?: Record<string, string>;

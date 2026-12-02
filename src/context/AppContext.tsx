@@ -83,6 +83,7 @@ interface AppContextValue {
     title: string;
     url: string;
     mediaId?: string;
+    posterUri?: string;
     headers?: Record<string, string>;
     fileType?: string;
     downloadLocation?: {
@@ -390,6 +391,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         let lastNotifiedPercent = -1;
         let lastNotifiedAt = 0;
         const onProgress = ({ bytesWritten, totalBytes }: { bytesWritten: number; totalBytes: number }) => {
+          const active = dataRef.current.downloads.find((entry) => entry.id === record.id);
+          if (!active || active.status === 'paused' || active.status === 'cancelled') return;
           const progress = totalBytes > 0 ? Math.min(100, (bytesWritten / totalBytes) * 100) : 0;
           patchDownload(record.id, {
             progress,
@@ -426,10 +429,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
             fileName,
             record.fileType,
             onProgress,
+            (task) => tasksRef.current.set(record.id, task as never),
+            record.resumeState,
           );
           const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
-          if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+          if (!latest || latest.status === 'cancelled') {
             void notificationService.cancelNotification(record.id);
+            return;
+          }
+          // Paused mid-flight: downloadAsync resolves null. Keep the task so
+          // Resume can continue from the same bytes instead of restarting.
+          if (!safUri || latest.status === 'paused') {
+            const task = tasksRef.current.get(record.id);
+            const resumeState = task ? (task as { savable?: () => unknown }).savable?.() : latest.resumeState;
+            patchDownload(record.id, { status: 'paused', resumeState });
             return;
           }
           patchDownload(record.id, {
@@ -497,7 +510,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
         );
       } finally {
-        tasksRef.current.delete(record.id);
+        const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+        // Keep the paused task alive so Resume continues the same transfer.
+        if (!latest || latest.status !== 'paused') {
+          tasksRef.current.delete(record.id);
+        }
         scheduleWhenIdle(() => void pumpRef.current());
       }
     },
@@ -542,6 +559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       title,
       url,
       mediaId,
+      posterUri,
       headers,
       fileType,
       downloadLocation,
@@ -549,6 +567,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       title: string;
       url: string;
       mediaId?: string;
+      posterUri?: string;
       headers?: Record<string, string>;
       fileType?: string;
       downloadLocation?: {
@@ -562,6 +581,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const record: DownloadRecord = {
         id,
         mediaId,
+        posterUri,
         title: title.trim() || 'Untitled download',
         url: url.trim(),
         headers,
@@ -581,6 +601,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const pauseDownload = useCallback(
     async (id: string) => {
+      const record = dataRef.current.downloads.find((entry) => entry.id === id);
+      if (!record || record.status !== 'active') return;
       const task = tasksRef.current.get(id);
       if (task) {
         try {
@@ -588,6 +610,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const resumeState = task.savable();
           patchDownload(id, { status: 'paused', resumeState });
         } catch (error) {
+          const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+          if (!latest || latest.status !== 'active') return;
           patchDownload(id, {
             status: 'failed',
             error: error instanceof Error ? error.message : 'Pause failed',
@@ -603,8 +627,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const resumeDownload = useCallback(
     (id: string) => {
-      const task = tasksRef.current.get(id);
       const record = dataRef.current.downloads.find((entry) => entry.id === id);
+      if (!record || record.status !== 'paused') return;
+      const task = tasksRef.current.get(id);
       if (task) {
         patchDownload(id, { status: 'active' });
         void task.resumeAsync().catch((error) => {
@@ -617,7 +642,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
-      if (!record) return;
       patchDownload(id, { status: 'queued' });
       setTimeout(() => void pumpRef.current(), 0);
     },

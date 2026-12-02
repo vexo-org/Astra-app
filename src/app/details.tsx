@@ -985,7 +985,7 @@ export default function DetailsScreen() {
             label="Download"
             icon="download-outline"
             variant="secondary"
-            onPress={() => enqueueDownload({ title: item.title, url: item.source.uri, mediaId: item.id })}
+            onPress={() => enqueueDownload({ title: item.title, url: item.source.uri, mediaId: item.id, posterUri: item.posterUri })}
             style={styles.iconButton}
           />
         ) : null}

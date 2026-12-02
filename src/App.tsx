@@ -35,6 +35,7 @@ import Home from './app/(tabs)/index';
 import Search from './app/(tabs)/search';
 import Library from './app/(tabs)/library';
 import Downloads from './app/(tabs)/downloads';
+import DownloadedDetails from './app/downloaded-details';
 import Settings from './app/(tabs)/settings';
 import Details from './app/details';
 import SearchResults from './app/search-results';
@@ -106,6 +107,7 @@ function DownloadsStackScreen() {
   return (
     <DownloadsStack.Navigator screenListeners={navigationWorkListeners} screenOptions={stackScreenOptions}>
       <DownloadsStack.Screen name="Downloads" component={Downloads} />
+      <DownloadsStack.Screen name="DownloadedDetails" component={DownloadedDetails} />
       <DownloadsStack.Screen name="Info" component={Details} />
     </DownloadsStack.Navigator>
   );
