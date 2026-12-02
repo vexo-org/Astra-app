@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import GoogleCast, {type Device} from 'react-native-google-cast';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
+import Animated, {FadeIn, FadeOut, SlideInDown} from 'react-native-reanimated';
 import {radii, spacing} from '../../theme';
 import {dlnaService, type DlnaDevice} from '../../lib/remote/dlnaService';
 
@@ -160,15 +160,17 @@ export function CastDeviceSheet({
   const isCastConnected = (deviceId: string) =>
     isCasting && deviceId === connectingId;
 
+  if (!visible) return null;
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent>
+    <Animated.View
+      entering={FadeIn.duration(200)}
+      exiting={FadeOut.duration(180)}
+      style={styles.overlay}>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+      <Animated.View
+        entering={SlideInDown.duration(260)}
+        style={styles.sheet}>
         <View style={styles.handle} />
         <View style={styles.headerRow}>
           <Text style={styles.title}>Play on</Text>
@@ -301,19 +303,27 @@ export function CastDeviceSheet({
             );
           })
         )}
-      </View>
-    </Modal>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 60,
+  },
   backdrop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheet: {
     position: 'absolute',

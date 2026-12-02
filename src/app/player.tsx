@@ -151,7 +151,7 @@ type PlayerParams = {
 export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const params = route.params as PlayerParams;
   const router = useRouter();
-  const { data, updateProgress, updateSettings } = useApp();
+  const { data, updateProgress, updateSettings, upsertContinueWatching, updateContinueWatchingProgress } = useApp();
   const { accent, colors } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
   const topControlLimit = useMemo(() => getTopControlLimit(screenWidth), [screenWidth]);
@@ -342,10 +342,73 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const currentEpisodeId = isProviderMode
     ? (params.episodeLink?.trim() || providerLink)
     : (episode?.id ?? params.episodeId);
+  // Continue Watching key for provider (online) playback; null for local.
+  const continueWatchingId = isProviderMode ? currentEpisodeId : null;
   const nextEpisode = useMemo(
     () => getNextEpisode(activeEpisodes, currentEpisodeId),
     [activeEpisodes, currentEpisodeId],
   );
+
+  // Vega parity: persist watch progress for BOTH local and provider (online)
+  // playback. Provider progress feeds the Continue Watching row via
+  // upsertContinueWatching/updateContinueWatchingProgress; local progress uses
+  // updateProgress keyed by media id.
+  const saveProgress = useCallback(
+    (position: number, duration: number) => {
+      if (isProviderMode) {
+        if (continueWatchingId) {
+          updateContinueWatchingProgress(continueWatchingId, position, duration);
+        }
+        return;
+      }
+      if (params.id) {
+        updateProgress(params.id, position, duration);
+      }
+    },
+    [isProviderMode, continueWatchingId, params.id, updateContinueWatchingProgress, updateProgress],
+  );
+
+  // Seed the Continue Watching entry for provider playback so it shows up even
+  // before the first progress tick. upsertContinueWatching preserves any
+  // existing saved position, so re-seeding on stream switches is safe.
+  useEffect(() => {
+    if (
+      !isProviderMode ||
+      !continueWatchingId ||
+      !providerValue ||
+      !(params.sourceLink || providerLink)
+    ) {
+      return;
+    }
+    upsertContinueWatching({
+      id: continueWatchingId,
+      title: params.title || 'Now Playing',
+      episodeTitle: params.episodeTitle,
+      seasonTitle: params.seasonTitle,
+      type: streamType,
+      poster: params.image,
+      background: params.image,
+      providerValue,
+      infoUrl: params.sourceLink || providerLink,
+      link: params.episodeLink?.trim() || providerLink,
+      positionSeconds: 0,
+      durationSeconds: 0,
+      updatedAt: 0,
+    });
+  }, [
+    isProviderMode,
+    continueWatchingId,
+    providerValue,
+    params.sourceLink,
+    params.title,
+    params.episodeTitle,
+    params.seasonTitle,
+    params.image,
+    params.episodeLink,
+    providerLink,
+    streamType,
+    upsertContinueWatching,
+  ]);
 
   const episodesProgressMap = useMemo(() => {
     const map: Record<string, { positionSeconds: number; durationSeconds: number }> = {};
@@ -773,9 +836,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       setVolume(v);
     });
     const playToEndSub = player.addListener('playToEnd', () => {
-      if (!isProviderMode && params.id) {
-        updateProgress(params.id, player.currentTime, player.duration);
-      }
+      saveProgress(player.currentTime, player.duration);
       if (shouldStopAtEpisodeEnd(sleepTimer)) {
         player.pause();
         setSleepTimer(SLEEP_TIMER_OFF);
@@ -801,13 +862,11 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
         }
       }
       if (
-        !isProviderMode &&
-        params.id &&
         player.playing &&
         player.duration > 0 &&
         Math.floor(time) % 5 === 0
       ) {
-        updateProgress(params.id, time, player.duration);
+        saveProgress(time, player.duration);
       }
     });
 
@@ -821,9 +880,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     };
   }, [
     player,
-    isProviderMode,
-    params.id,
-    updateProgress,
+    saveProgress,
     sleepTimer,
     nextEpisode,
     autoplayNext,
@@ -893,9 +950,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       NavigationBar.setVisibilityAsync('hidden').catch(() => { });
     }
     return () => {
-      if (!isProviderMode && params.id) {
-        updateProgress(params.id, player.currentTime, player.duration);
-      }
+      saveProgress(player.currentTime, player.duration);
       ScreenOrientation.unlockAsync().catch(() => { });
       KeepAwake.deactivateKeepAwake().catch(() => { });
       if (Platform.OS === 'android') {
@@ -904,7 +959,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
         NavigationBar.setVisibilityAsync('visible').catch(() => { });
       }
     };
-  }, [isProviderMode, params.id, player, updateProgress]);
+  }, [player, saveProgress]);
 
   const isFullScreenRef = useRef(true);
   useEffect(() => {
@@ -1543,7 +1598,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       label = 'Cast';
     } else if (id === 'audio') {
       const track = player.audioTrack || (player.availableAudioTracks?.[0] ?? null);
-      label = track ? languageLabel(track.language, track.label || track.name || 'Audio') : 'Audio';
+      label = languageLabel(track?.language, 'Auto');
       iconName = 'waveform';
       active = false;
     } else if (id === 'subtitle') {
@@ -1853,7 +1908,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
                 },
               ]}>
               {isBuffering ? (
-                <LoadingIndicator size={72 * controlScale} color="#FFFFFF" />
+                <LoadingIndicator size={58} color="#FFFFFF" />
               ) : (
                 <MaterialIcons
                   name={isPlaying ? 'pause' : 'play-arrow'}

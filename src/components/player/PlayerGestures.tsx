@@ -528,9 +528,8 @@ const Ripple = memo(
           {isLeft ? (
             <MaterialCommunityIcons name="chevron-triple-left" size={22} color="#FFFFFF" />
           ) : null}
-          <Text style={styles.rippleText}>
-            {`${isLeft ? '-' : '+'}${Math.floor(totalSeconds)}`}
-          </Text>
+          {/* Vega parity: the double-tap ripple overlay only animates the arrows
+              (no seek-seconds number text). */}
           {!isLeft ? (
             <MaterialCommunityIcons name="chevron-triple-right" size={22} color="#FFFFFF" />
           ) : null}
@@ -1114,16 +1113,6 @@ export const PlayerGestures = memo(
         </View>
 
         <View pointerEvents="none" style={styles.visualOverlay}>
-          <Ripple
-            visible={rippleVisible && isLeftRipple}
-            isLeft={true}
-            totalSeconds={totalSkipTime}
-          />
-          <Ripple
-            visible={rippleVisible && !isLeftRipple}
-            isLeft={false}
-            totalSeconds={totalSkipTime}
-          />
           {toastMessage ? (
             <Animated.View style={[styles.speedToastContainer, { opacity: toastOpacity }]}>
               <Text style={styles.speedToastText}>{toastMessage}</Text>
