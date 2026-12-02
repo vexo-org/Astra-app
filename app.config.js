@@ -13,6 +13,39 @@ module.exports = () => {
     'expo-image',
     'react-native-google-cast',
     'react-native-edge-to-edge',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          // ByeDPI and WARP run bundled binaries from nativeLibraryDir, so the
+          // .so files must be extracted on install (mirrors Vega).
+          useLegacyPackaging: true,
+          enableProguardInReleaseBuilds: true,
+          splits: {
+            abi: {
+              enable: true,
+              reset: false,
+              include: ['armeabi-v7a', 'arm64-v8a'],
+              universalApk: true,
+            },
+          },
+          buildVariants: {
+            release: {
+              minifyEnabled: true,
+              shrinkResources: true,
+              splits: {
+                abi: {
+                  enable: true,
+                  reset: false,
+                  include: ['armeabi-v7a', 'arm64-v8a'],
+                },
+              },
+            },
+            debug: { minifyEnabled: false, debuggable: true },
+          },
+        },
+      },
+    ],
     // TV support: adds leanback launcher, TV banner, and touchscreen
     // hardware features to the Android manifest (mirrors Vega).
     ...(IS_TV && hasTVBanner
