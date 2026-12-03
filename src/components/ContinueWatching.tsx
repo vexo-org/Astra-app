@@ -42,8 +42,6 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
     );
   }, [items]);
 
-  if (filteredItems.length === 0) return null;
-
   const sorted = [...filteredItems].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10);
 
   const openItem = useCallback((item: ContinueWatchingItem) => {
@@ -91,11 +89,18 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
       if (item.provider && item.provider !== 'local') {
         removeContinueWatching(item.id);
       } else {
+        // Local video (e.g. opened from another app via "Open with"): it can
+        // live in data.progress (library item) and/or in the Continue Watching
+        // store (opened in provider mode with provider 'local'). Clear both so
+        // it is removed regardless of how it was played (Vega: clearPlayback).
         clearProgress(item.id);
+        removeContinueWatching(item.id);
       }
     });
     setSelectedIds(new Set());
   }, [selectedIds, sorted, removeContinueWatching, clearProgress]);
+
+  if (filteredItems.length === 0) return null;
 
   return (
     <View style={styles.container}>
@@ -114,7 +119,7 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
                 if (selectedIds.size === sorted.length) {
                   setSelectedIds(new Set());
                 } else {
-                  setSelectedIds(new Set(sorted.map((i) => i.link)));
+                  setSelectedIds(new Set(sorted.map((i) => i.id)));
                 }
               }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

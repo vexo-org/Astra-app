@@ -41,6 +41,7 @@ function resolveTarget(args: NavigateArgs): {
         about: 'About',
         preferences: 'Preferences',
         player: 'PlayerSettings',
+        subtitles: 'SubTitlesPreferences',
         data: 'DataManagement',
       };
       return {
@@ -104,6 +105,7 @@ function resolveTarget(args: NavigateArgs): {
       about: 'About',
       preferences: 'Preferences',
       player: 'PlayerSettings',
+      subtitles: 'SubTitlesPreferences',
       data: 'DataManagement',
     };
     return {

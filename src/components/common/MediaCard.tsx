@@ -15,10 +15,11 @@ interface MediaCardProps {
   showProgress?: boolean;
   selected?: boolean;
   selectionMode?: boolean;
+  showBadge?: boolean;
   onLongPress?: () => void;
 }
 
-export function MediaCard({ item, width = 156, aspectRatio, showProgress = true, selected, selectionMode, onLongPress }: MediaCardProps) {
+export function MediaCard({ item, width = 156, aspectRatio, showProgress = true, selected, selectionMode, showBadge = true, onLongPress }: MediaCardProps) {
   const { colors, accent } = useTheme();
   const { data, isWatchlisted } = useApp();
   const router = useRouter();
@@ -34,7 +35,22 @@ export function MediaCard({ item, width = 156, aspectRatio, showProgress = true,
     <TVFocusable
       accessibilityRole="button"
       accessibilityLabel={`Open ${item.title}`}
-      onPress={() => router.push({ pathname: '/details', params: { id: item.id } })}
+      onPress={() => {
+        if (item.source.type === 'url') {
+          router.push({
+            pathname: '/details',
+            params: {
+              id: item.id,
+              link: item.source.uri,
+              provider: item.providerId,
+              title: item.title,
+              poster: item.posterUri,
+            },
+          });
+        } else {
+          router.push({ pathname: '/details', params: { id: item.id } });
+        }
+      }}
       onLongPress={onLongPress}
       borderRadius={radii.lg}
       focusBorderColor={accent.color}
@@ -57,7 +73,7 @@ export function MediaCard({ item, width = 156, aspectRatio, showProgress = true,
           </LinearGradient>
         )}
         <View style={styles.topRow}>
-          {isWatchlisted(item.id) ? (
+          {showBadge && isWatchlisted(item.id) ? (
             <View style={[styles.iconBadge, { backgroundColor: accent.color }]}>
               <Ionicons name="bookmark" size={12} color={isDarkColor(accent.color) ? '#08080F' : '#FFFFFF'} />
             </View>

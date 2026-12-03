@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ParsedExternalSubtitle } from '../../lib/player/subtitles';
 import type { SubtitleQuickStyle } from './PlayerSubtitleStyleEditor';
+import { edgeShadowStyle, FONT_FAMILY_MAP } from './PlayerSubtitleStyleEditor';
 
 interface PlayerSubtitleOverlayProps {
   currentTime: number;
@@ -28,7 +29,7 @@ export const PlayerSubtitleOverlay = memo(
 
     if (!activeText) return null;
 
-    const { fontSize, textColor, textOpacity, opacity, paddingBottom, textShadow } =
+    const { fontSize, textColor, textOpacity, opacity, paddingBottom, fontFamily } =
       subtitleStyle;
     const rgb = hexToRgb(textColor);
 
@@ -43,9 +44,8 @@ export const PlayerSubtitleOverlay = memo(
               fontSize,
               color: `rgba(${rgb}, ${textOpacity})`,
               backgroundColor: `rgba(0, 0, 0, ${opacity})`,
-              textShadowColor: textShadow ? '#000000' : 'transparent',
-              textShadowRadius: textShadow ? 3 : 0,
-              textShadowOffset: { width: 0, height: 1 },
+              fontFamily: FONT_FAMILY_MAP[fontFamily] || undefined,
+              ...edgeShadowStyle(subtitleStyle),
             },
           ]}>
           {activeText}

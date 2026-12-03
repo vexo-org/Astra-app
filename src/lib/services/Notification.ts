@@ -1,4 +1,5 @@
 import notifee, {
+  AndroidForegroundServiceType,
   AndroidGroupAlertBehavior,
   AndroidImportance,
   AndroidLaunchActivityFlag,
@@ -42,7 +43,7 @@ function downloadSortKey(downloadId: string): string {
 class NotificationService {
   private _defaultChannelId = 'default';
   private _updateChannelId = 'update';
-  private _downloadChannelId = 'download';
+  private _downloadChannelId = 'downloads';
   private initialized = false;
   private permissionRequest?: Promise<boolean>;
 
@@ -67,7 +68,7 @@ class NotificationService {
       await notifee.createChannel({
         id: this._downloadChannelId,
         name: 'Downloads',
-        importance: AndroidImportance.LOW,
+        importance: AndroidImportance.HIGH,
         description: 'Download progress and completion',
       });
       this.initialized = true;
@@ -223,6 +224,31 @@ class NotificationService {
       sortKey: downloadSortKey(downloadId),
       progress: { max: 100, current, indeterminate: false },
       actions,
+      onlyAlertOnce: true,
+    });
+  }
+
+  async showDownloadPaused(
+    title: string,
+    downloadId: string,
+    progress: number,
+    progressText: string,
+  ): Promise<void> {
+    const current = Math.min(Math.max(progress * 100, 0), 100);
+    await this.displayDownloadNotification({
+      id: downloadId,
+      title,
+      body: progressText ? `Paused - ${progressText}` : 'Paused',
+      smallIcon: 'ic_download_notification',
+      color: '#4CAF50',
+      data: { downloadId, navigationTarget: 'downloads' },
+      groupId: DOWNLOAD_GROUP,
+      sortKey: downloadSortKey(downloadId),
+      progress: { max: 100, current, indeterminate: false },
+      actions: [
+        { title: 'Resume', pressAction: { id: 'resume-download' } },
+        { title: 'Cancel', pressAction: { id: 'cancel-download' } },
+      ],
       onlyAlertOnce: true,
     });
   }

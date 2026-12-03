@@ -11,6 +11,7 @@ import * as NavigationBar from 'expo-navigation-bar';
 import * as Brightness from 'expo-brightness';
 import { VolumeManager } from 'react-native-volume-manager';
 import { getPlayerVolumeLevels } from '../lib/playerVolume';
+import { openExternalApp } from '../lib/externalApps';
 import { SystemBars } from 'react-native-edge-to-edge';
 import Video from 'react-native-video';
 
@@ -147,6 +148,8 @@ type PlayerParams = {
   streams?: string;
   seasonTitle?: string;
   positionSeconds?: number;
+  directUrl?: string;
+  externalVideo?: { mimeType: string };
 };
 
 export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
@@ -255,9 +258,14 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       ...DEFAULT_SUBTITLE_QUICK_STYLE,
       fontSize: data.settings.subtitleFontSize || DEFAULT_SUBTITLE_QUICK_STYLE.fontSize,
       textColor: data.settings.subtitleTextColor || DEFAULT_SUBTITLE_QUICK_STYLE.textColor,
-      textOpacity: data.settings.subtitleOpacity ?? DEFAULT_SUBTITLE_QUICK_STYLE.textOpacity,
+      textOpacity: data.settings.subtitleTextOpacity ?? DEFAULT_SUBTITLE_QUICK_STYLE.textOpacity,
+      opacity: data.settings.subtitleOpacity ?? DEFAULT_SUBTITLE_QUICK_STYLE.opacity,
       paddingBottom:
         data.settings.subtitleBottomPadding ?? DEFAULT_SUBTITLE_QUICK_STYLE.paddingBottom,
+      fontFamily: data.settings.subtitleFontFamily || DEFAULT_SUBTITLE_QUICK_STYLE.fontFamily,
+      edgeType: data.settings.subtitleEdgeType ?? DEFAULT_SUBTITLE_QUICK_STYLE.edgeType,
+      edgeColor: data.settings.subtitleEdgeColor || DEFAULT_SUBTITLE_QUICK_STYLE.edgeColor,
+      outlineWidth: data.settings.subtitleOutlineWidth ?? DEFAULT_SUBTITLE_QUICK_STYLE.outlineWidth,
     },
   );
 
@@ -324,9 +332,12 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
 
   const activeStream = streams[selectedStreamIndex];
   // Vega: directSourceUri is the only gate for video rendering
-  const directSourceUri = !isProviderMode
-    ? episode?.source.uri ?? media?.source.uri
-    : processedStreamUrl || activeStream?.link;
+  const isExternalVideo = Boolean(params.externalVideo && params.directUrl);
+  const directSourceUri = isExternalVideo
+    ? params.directUrl
+    : !isProviderMode
+      ? episode?.source.uri ?? media?.source.uri
+      : processedStreamUrl || activeStream?.link;
 
   const displayTitle = isProviderMode
     ? params.title || 'Now Playing'
@@ -339,6 +350,25 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const backdrop = isProviderMode
     ? params.image
     : episode?.thumbnailUri ?? media?.backdropUri ?? media?.posterUri;
+
+  // Vega parity (externalApps.ts + SeasonList playHandler): when "Use external
+  // player" is enabled, hand the resolved stream to an external video app
+  // instead of rendering in-app. The stream is resolved by the existing
+  // non-blocking resolver, so we launch as soon as directSourceUri is ready.
+  const externalLaunchedRef = useRef(false);
+  useEffect(() => {
+    if (!data.settings.useExternalPlayer) return;
+    if (externalLaunchedRef.current) return;
+    if (!directSourceUri) return;
+    externalLaunchedRef.current = true;
+    openExternalApp('player', directSourceUri, 'video/*', activeStream?.headers, displayTitle)
+      .catch((error) => {
+        console.error('Error opening external player:', error);
+        ToastAndroid.show('Failed to open external player', ToastAndroid.SHORT);
+        externalLaunchedRef.current = false;
+      });
+    router.back();
+  }, [data.settings.useExternalPlayer, directSourceUri, activeStream?.headers, displayTitle, router]);
 
   const currentEpisodeId = isProviderMode
     ? (params.episodeLink?.trim() || providerLink)
@@ -453,14 +483,20 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const providerResumeRef = useRef(0);
   providerResumeRef.current = (() => {
     if (!isProviderMode) return 0;
-    const fromParam = Number(params.positionSeconds);
+    // Vega parity: the Resume card passes the saved position (resume), while the
+    // episode/direct buttons below the season dropdown pass positionSeconds: 0
+    // (start from the beginning). An explicit value — including 0 — must be
+    // honoured as-is; only fall back to the stored Continue Watching entry when
+    // no position param is supplied (e.g. the Continue Watching row).
+    const hasParam =
+      params.positionSeconds !== undefined &&
+      Number.isFinite(Number(params.positionSeconds));
     const existing = continueWatchingId
       ? data.continueWatching.find((entry) => entry.id === continueWatchingId)
       : undefined;
-    const saved =
-      Number.isFinite(fromParam) && fromParam > 0
-        ? fromParam
-        : existing?.positionSeconds ?? 0;
+    const saved = hasParam
+      ? Number(params.positionSeconds)
+      : existing?.positionSeconds ?? 0;
     const dur = existing?.durationSeconds ?? player.duration ?? 0;
     if (!Number.isFinite(saved) || saved <= 5) return 0;
     if (isWatched(saved, dur)) return 0;
@@ -631,6 +667,13 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   // Vega stream resolution: non-blocking, processedStreamUrl set immediately
   useEffect(() => {
     if (!isProviderMode) return undefined;
+    // A video opened from another app already carries its direct URL; there is
+    // no provider to resolve, so skip resolution and play the URL directly.
+    if (isExternalVideo) {
+      setProcessedStreamUrl(params.directUrl || '');
+      setIsResolvingStream(false);
+      return undefined;
+    }
     const controller = new AbortController();
 
     void (async () => {
@@ -683,6 +726,8 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     };
   }, [
     isProviderMode,
+    isExternalVideo,
+    params.directUrl,
     params.link,
     providerLink,
     providerValue,
@@ -692,10 +737,10 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
 
   // Material 3 Expressive loading animation
   useEffect(() => {
-    const isLoading = isResolvingStream || !processedStreamUrl;
+    const isLoading = isResolvingStream || (!isExternalVideo && !processedStreamUrl);
     loadingOpacity.value = withTiming(isLoading ? 1 : 0, { duration: 250 });
     loadingScale.value = withTiming(isLoading ? 1 : 0.92, { duration: 250 });
-  }, [isResolvingStream, processedStreamUrl, loadingOpacity, loadingScale]);
+  }, [isResolvingStream, processedStreamUrl, isExternalVideo, loadingOpacity, loadingScale]);
 
   const loadingContainerStyle = useAnimatedStyle(() => ({
     opacity: loadingOpacity.value,
@@ -720,6 +765,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       headers?: Record<string, string>;
       type?: string;
       metadata?: { title?: string; subtitle?: string; artist?: string };
+      bufferConfig?: any;
     } | null = directSourceUri
         ? {
           uri: directSourceUri,
@@ -727,6 +773,28 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
             isProviderMode && activeStream?.headers && typeof activeStream.headers === 'object'
               ? activeStream.headers
               : undefined,
+          // Vega parity (Player.tsx source.bufferConfig): forward/back buffer
+          // sizes in MB decide how much is buffered (patched native load
+          // control); the long time limits only stop low-bitrate video from
+          // buffering forever. On stock react-native-video the MB fields are
+          // ignored but minBufferMs/maxBufferMs/backBufferDurationMs still apply.
+          bufferConfig: (() => {
+            const forwardBufferMB = data.settings.forwardBufferMB ?? 64;
+            const backBufferMB = data.settings.backBufferMB ?? 0;
+            return {
+              minBufferMs: 8000,
+              maxBufferMs: 10 * 60 * 1000,
+              bufferForPlaybackMs: 1500,
+              bufferForPlaybackAfterRebufferMs: 3000,
+              backBufferDurationMs: backBufferMB > 0 ? 10 * 60 * 1000 : 0,
+              forwardBufferMB,
+              backBufferMB,
+              maxHeapAllocationPercent: 0.18,
+              minBufferMemoryReservePercent: 0.2,
+              minBackBufferMemoryReservePercent: 0.25,
+              cacheSizeMB: 0,
+            };
+          })(),
           // Vega pattern: react-native-video forces the source content type from
           // this string by doing Util.inferContentType("." + type) on the native
           // side. Only real file extensions are recognized: ".m3u8" => HLS,
@@ -734,6 +802,11 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
           // The provider gives us the true type ('m3u8'/'mpd'), so prefer that
           // over guessing from the URL — YouTube HLS links have no extension.
           type: (() => {
+            if (isExternalVideo && params.externalVideo) {
+              const mime = params.externalVideo.mimeType.toLowerCase();
+              if (mime.includes('mpegurl')) return 'm3u8';
+              if (mime.includes('dash')) return 'mpd';
+            }
             if (isProviderMode && activeStream?.type) {
               const t = activeStream.type.trim().toLowerCase();
               if (t === 'm3u8' || t === 'hls') return 'm3u8';
@@ -1171,12 +1244,14 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     };
   }, []);
 
+  // Vega parity (usePlayerSettings.handleResizeMode): the fit button cycles the
+  // resize mode for THIS session only; the persisted default lives in Player
+  // Settings ("Default video fit") and is applied when the player opens.
   const handleContentFitChange = useCallback(
     (fit: 'none' | 'cover' | 'stretch' | 'contain') => {
       setContentFit(fit);
-      updateSettings({ playerContentFit: fit });
     },
-    [updateSettings],
+    [],
   );
 
   const handleToggleTimeRemaining = useCallback(() => {
@@ -1764,7 +1839,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   }
 
   // Vega pattern: no URL yet - show AnimatedHourglass + Change server button
-  if (!processedStreamUrl) {
+  if (!directSourceUri) {
     const serverStream = streams[selectedStreamIndex];
     return (
       <View style={[localStyles.playerScreen, { alignItems: 'center', justifyContent: 'center' }]}>

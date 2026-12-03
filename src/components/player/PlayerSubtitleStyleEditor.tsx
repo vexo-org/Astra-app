@@ -10,6 +10,10 @@ export interface SubtitleQuickStyle {
   opacity: number;
   paddingBottom: number;
   textShadow: boolean;
+  fontFamily: string;
+  edgeType: 'outline' | 'dropShadow' | 'raised' | 'depressed' | 'none';
+  edgeColor: string;
+  outlineWidth: number;
 }
 
 export const DEFAULT_SUBTITLE_QUICK_STYLE: SubtitleQuickStyle = {
@@ -19,7 +23,38 @@ export const DEFAULT_SUBTITLE_QUICK_STYLE: SubtitleQuickStyle = {
   opacity: 0.75,
   paddingBottom: 12,
   textShadow: true,
+  fontFamily: 'default',
+  edgeType: 'outline',
+  edgeColor: '#000000',
+  outlineWidth: 2,
 };
+
+export const FONT_FAMILY_MAP: Record<string, string | undefined> = {
+  default: undefined,
+  'sans-serif': 'sans-serif',
+  serif: 'serif',
+  monospace: 'monospace',
+  casual: 'sans-serif-condensed',
+  cursive: 'cursive',
+};
+
+export function edgeShadowStyle(style: Pick<SubtitleQuickStyle, 'edgeType' | 'edgeColor' | 'outlineWidth' | 'textShadow'>) {
+  const { edgeType, edgeColor, outlineWidth, textShadow } = style;
+  if (edgeType === 'none' && !textShadow) {
+    return { textShadowColor: 'transparent', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 0 };
+  }
+  if (edgeType === 'dropShadow') {
+    return { textShadowColor: edgeColor, textShadowOffset: { width: outlineWidth * 1.8, height: outlineWidth * 2.2 }, textShadowRadius: outlineWidth * 2.5 };
+  }
+  if (edgeType === 'raised') {
+    return { textShadowColor: edgeColor, textShadowOffset: { width: outlineWidth * 1.2, height: outlineWidth * 1.5 }, textShadowRadius: outlineWidth * 1.2 };
+  }
+  if (edgeType === 'depressed') {
+    return { textShadowColor: edgeColor, textShadowOffset: { width: -outlineWidth * 1.2, height: -outlineWidth * 1.2 }, textShadowRadius: outlineWidth * 1.2 };
+  }
+  // outline (default) / legacy textShadow
+  return { textShadowColor: edgeColor, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: outlineWidth * 3.5 };
+}
 
 const TEXT_COLORS = ['#FFFFFF', '#FFFF00', '#00FFFF', '#00FF00', '#FF00FF', '#FFD700'];
 
@@ -55,8 +90,8 @@ export const PlayerSubtitleStyleEditor = memo(
                 fontSize: value.fontSize,
                 color: `rgba(${hexToRgb(value.textColor)}, ${value.textOpacity})`,
                 backgroundColor: `rgba(0, 0, 0, ${value.opacity})`,
-                textShadowColor: value.textShadow ? '#000000' : 'transparent',
-                textShadowRadius: value.textShadow ? 4 : 0,
+                fontFamily: FONT_FAMILY_MAP[value.fontFamily] || undefined,
+                ...edgeShadowStyle(value),
               },
             ]}>
             Subtitle preview

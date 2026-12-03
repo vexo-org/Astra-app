@@ -37,7 +37,8 @@ export default function DownloadsScreen() {
   const allCardIds = groups.map((group) => group.id);
 
   const itemSpacing = 10;
-  const availableWidth = width - 24;
+  const containerPadding = 12;
+  const availableWidth = width - containerPadding * 2;
   const numColumns = Math.max(2, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
   const itemWidth = (availableWidth - itemSpacing * (numColumns - 1)) / numColumns;
 
@@ -108,10 +109,10 @@ export default function DownloadsScreen() {
           </View>
           <View style={styles.currentText}>
             <View style={styles.currentTitleRow}>
-              <Text style={[M3_TYPE.titleMedium, styles.currentTitle, { color: colors.text }]} numberOfLines={2}>
+              <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={2}>
                 {record.title}
               </Text>
-              <Text style={[M3_TYPE.labelMedium, { color: failed ? colors.danger : colors.textMuted }]}>
+              <Text style={[M3_TYPE.labelMedium, { color: failed ? colors.error : accent.color }]}>
                 {statusLabels[record.status]}
               </Text>
             </View>
@@ -141,7 +142,7 @@ export default function DownloadsScreen() {
             <ActionButton label="Retry" icon="refresh" color={accent.color} background={colors.surfaceContainerHighest} onPress={() => retryDownload(record.id)} />
           ) : null}
           {record.status === 'active' || record.status === 'paused' || record.status === 'queued' ? (
-            <ActionButton label="Cancel" icon="close" color={colors.onError} background={colors.danger} onPress={() => cancelDownload(record.id)} />
+            <ActionButton label="Cancel" icon="close" color={colors.onErrorContainer} background={colors.errorContainer} onPress={() => cancelDownload(record.id)} />
           ) : (
             <ActionButton label="Remove" icon="trash-outline" color={colors.textMuted} onPress={() => removeDownload(record.id)} />
           )}
@@ -234,7 +235,7 @@ export default function DownloadsScreen() {
           keyExtractor={(item) => item.id}
           numColumns={numColumns}
           columnWrapperStyle={numColumns > 1 ? { gap: itemSpacing, justifyContent: 'flex-start' } : undefined}
-          contentContainerStyle={{ paddingBottom: selectionMode ? 120 : 60 }}
+          contentContainerStyle={{ paddingHorizontal: containerPadding, paddingBottom: selectionMode ? 120 : 60 }}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             selectionMode ? undefined : (
@@ -263,7 +264,7 @@ export default function DownloadsScreen() {
                     <View style={styles.sectionHeader}>
                       <Text style={[M3_TYPE.titleLarge, { color: colors.text }]}>Current Downloads</Text>
                       <View style={[styles.countBadge, { backgroundColor: colors.secondaryContainer }]}>
-                        <Text style={[M3_TYPE.labelMedium, { color: colors.onSecondaryContainer }]}>{current.length}</Text>
+                        <Text style={[M3_TYPE.labelMedium, { color: accent.color }]}>{current.length}</Text>
                       </View>
                     </View>
                     {current.map(renderCurrentRow)}
@@ -385,17 +386,17 @@ const styles = StyleSheet.create({
   currentCard: {
     borderWidth: 1,
     borderRadius: 20,
-    padding: 12,
-    marginBottom: 12,
+    padding: 10,
+    marginBottom: 10,
   },
   currentTop: { flexDirection: 'row' },
-  thumb: { width: 64, height: 96, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  currentText: { marginLeft: 12, flex: 1 },
+  thumb: { width: 60, height: 88, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  currentText: { marginLeft: 10, flex: 1 },
   currentTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  currentTitle: { flex: 1 },
-  currentProgress: { marginTop: 12 },
+  currentTitle: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  currentProgress: { marginTop: 8 },
   bytesRow: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
-  currentActions: { marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
+  currentActions: { marginTop: 8, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',

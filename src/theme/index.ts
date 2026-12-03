@@ -65,6 +65,8 @@ export const darkColors = {
   outline: '#A08C87',
   error: '#FFB4AB',
   onError: '#690005',
+  errorContainer: '#93000A',
+  onErrorContainer: '#FFDAD6',
 };
 
 export const lightColors = {
@@ -96,6 +98,8 @@ export const lightColors = {
   outline: '#53433F',
   error: '#BA1A1A',
   onError: '#FFFFFF',
+  errorContainer: '#FFDAD6',
+  onErrorContainer: '#410002',
 };
 
 export type ThemeColors = typeof darkColors;

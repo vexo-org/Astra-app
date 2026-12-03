@@ -49,6 +49,7 @@ interface SeasonListProps {
   providerValue: string;
   metaTitle: string;
   type?: string;
+  synopsis?: string;
   poster?: { logo?: string; poster?: string; background?: string };
   onPlayEpisode: (ep: EpisodeLink, list: EpisodeLink[]) => void;
   onPlayDirect: (link: string, type?: string, title?: string) => void;
@@ -133,6 +134,7 @@ export default function SeasonList({
   providerValue,
   metaTitle,
   type,
+  synopsis,
   poster,
   onPlayEpisode,
   onPlayDirect,
@@ -293,6 +295,13 @@ export default function SeasonList({
           title: metaTitle || item.title || 'Untitled download',
           url: stream.link,
           posterUri: poster?.poster,
+          background: poster?.background,
+          synopsis,
+          episodeName: item.title,
+          seasonTitle: activeSeason?.title,
+          provider: providerValue,
+          infoUrl: item.link,
+          sourceLink: (item as { sourceLink?: string }).sourceLink,
           headers: stream.headers as Record<string, string> | undefined,
           fileType: stream.type,
         };
@@ -310,7 +319,7 @@ export default function SeasonList({
         setDownloadingLink(null);
       }
     },
-    [downloadingLink, type, providerValue, enqueueDownload, metaTitle],
+    [downloadingLink, type, providerValue, enqueueDownload, metaTitle, synopsis, activeSeason, poster],
   );
 
   const handleSelectFolder = useCallback(async () => {

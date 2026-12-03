@@ -63,7 +63,8 @@ export default function LibraryScreen() {
   );
 
   const itemSpacing = 10;
-  const availableWidth = width - 24;
+  const containerPadding = 12;
+  const availableWidth = width - containerPadding * 2;
   const numColumns = Math.max(1, Math.floor((availableWidth + itemSpacing) / (100 + itemSpacing)));
   const itemWidth = (availableWidth - itemSpacing * (numColumns - 1)) / numColumns;
 
@@ -126,7 +127,7 @@ export default function LibraryScreen() {
   const openEditCollection = (collection: Collection) => setEditor({ visible: true, collection });
 
   return (
-    <AppScreen>
+    <AppScreen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
       <View style={styles.container}>
         {selectionMode ? (
           <View style={[styles.selectionToolbar, { backgroundColor: colors.surfaceContainerHigh, borderBottomColor: colors.border }]}>
@@ -252,11 +253,12 @@ export default function LibraryScreen() {
         ) : (
           <FlatList
             data={items}
+            style={{ flex: 1 }}
             key={`library-${numColumns}-${filter}`}
             keyExtractor={(item) => item.id}
             numColumns={numColumns}
             columnWrapperStyle={numColumns > 1 ? { gap: itemSpacing, justifyContent: 'flex-start' } : undefined}
-            contentContainerStyle={{ paddingBottom: selectionMode ? 120 : 50 }}
+            contentContainerStyle={{ paddingHorizontal: containerPadding, paddingBottom: selectionMode ? 120 : 50 }}
             renderItem={({ item }) => (
               <View style={{ width: itemWidth }}>
                 <MediaCard
@@ -265,6 +267,7 @@ export default function LibraryScreen() {
                   aspectRatio={2 / 3}
                   selected={selectedIds.has(item.id)}
                   selectionMode={selectionMode}
+                  showBadge={false}
                   onLongPress={() => {
                     setSelectionMode(true);
                     toggleSelected(item.id);

@@ -21,6 +21,14 @@ import { updateProvidersService } from './lib/services/UpdateProviders';
 import { notificationService } from './lib/services/Notification';
 import { navigationWorkListeners, scheduleWhenIdle } from './lib/performance/idleWork';
 import { navigationRef } from './lib/navigation/navigationRef';
+import {
+  getInitialVideoIntent,
+  subscribeVideoIntent,
+  setVideoIntentsEnabled,
+  supportsVideoIntents,
+  videoIntentPlayerParams,
+  type VideoIntentPayload,
+} from './lib/services/videoIntent';
 import type {
   RootStackParamList,
   TabStackParamList,
@@ -48,6 +56,7 @@ import SettingsAbout from './app/settings/about';
 import SettingsAppearance from './app/settings/appearance';
 import SettingsData from './app/settings/data';
 import SettingsPlayer from './app/settings/player';
+import SettingsSubtitles from './app/settings/subtitles';
 import SettingsPreferences from './app/settings/preferences';
 
 // (JS paused) instead of running in the background. Without this, freezeOnBlur
@@ -70,6 +79,24 @@ const stackScreenOptions = {
   freezeOnBlur: true,
   // instead of the default white, so fast taps never flash white.
   contentStyle: { backgroundColor: 'transparent' },
+};
+
+// Vega parity (lib/services/videoIntent + App.tsx): a video opened from another
+// app is pushed onto the Player. If navigation is not ready yet, the payload is
+// kept until the navigator mounts.
+let pendingVideo: VideoIntentPayload | undefined;
+let videoIntentsEnabled = true;
+const openVideoIntent = (payload: VideoIntentPayload): void => {
+  if (!videoIntentsEnabled) return;
+  if (!navigationRef.isReady()) {
+    pendingVideo = payload;
+    return;
+  }
+  pendingVideo = undefined;
+  navigationRef.dispatch({
+    type: navigationRef.getCurrentRoute()?.name === 'Player' ? 'REPLACE' : 'PUSH',
+    payload: { name: 'Player', params: videoIntentPlayerParams(payload) },
+  } as any);
 };
 
 function HomeStackScreen() {
@@ -120,6 +147,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen name="Extensions" component={Providers} />
       <SettingsStack.Screen name="Appearance" component={SettingsAppearance} />
       <SettingsStack.Screen name="PlayerSettings" component={SettingsPlayer} />
+      <SettingsStack.Screen name="SubTitlesPreferences" component={SettingsSubtitles} />
       <SettingsStack.Screen name="Preferences" component={SettingsPreferences} />
       <SettingsStack.Screen name="DataManagement" component={SettingsData} />
       <SettingsStack.Screen name="About" component={SettingsAbout} />
@@ -164,9 +192,27 @@ function TabStack() {
 }
 
 function RootShell() {
-  const { ready } = useApp();
+  const { ready, data } = useApp();
   const { isDark, colors } = useTheme();
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_700Bold });
+
+  // Vega parity: register for videos opened from other apps and honour the
+  // "Open videos from other apps" setting (toggles the manifest alias).
+  useEffect(() => {
+    videoIntentsEnabled = data.settings.openVideosFromOtherApps;
+    if (!supportsVideoIntents) return;
+    setVideoIntentsEnabled(data.settings.openVideosFromOtherApps).catch(() => {});
+  }, [data.settings.openVideosFromOtherApps]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const unsubscribe = subscribeVideoIntent(openVideoIntent);
+    void (async () => {
+      const initialVideo = pendingVideo ?? (await getInitialVideoIntent());
+      if (initialVideo) openVideoIntent(initialVideo);
+    })();
+    return unsubscribe;
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;

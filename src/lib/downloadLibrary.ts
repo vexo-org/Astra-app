@@ -7,6 +7,8 @@ export interface DownloadedMediaGroup {
   id: string;
   title: string;
   posterUri?: string;
+  background?: string;
+  synopsis?: string;
   items: DownloadRecord[];
 }
 
@@ -38,6 +40,8 @@ export const groupCompletedDownloads = (
         id: groupId,
         title: record.title,
         posterUri: record.posterUri,
+        background: record.background,
+        synopsis: record.synopsis,
         items: [record],
       });
     });
@@ -52,6 +56,19 @@ export const groupSubtitle = (group: DownloadedMediaGroup): string => {
   const count = group.items.length;
   return `${count} ${count === 1 ? 'Download' : 'Downloads'}`;
 };
+
+export const getDownloadSeasonTitle = (record: DownloadRecord): string =>
+  record.seasonTitle || 'Downloaded';
+
+export const sortDownloadedEpisodes = (
+  records: DownloadRecord[],
+): DownloadRecord[] =>
+  [...records].sort((a, b) => {
+    const aSeason = a.seasonTitle || '';
+    const bSeason = b.seasonTitle || '';
+    if (aSeason !== bSeason) return aSeason.localeCompare(bSeason);
+    return (a.episodeName || a.title).localeCompare(b.episodeName || b.title);
+  });
 
 export const openDownloadRecord = async (record: DownloadRecord): Promise<void> => {
   if (record.mediaId) {

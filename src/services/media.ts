@@ -116,6 +116,7 @@ export function createUrlMedia(input: {
   posterUri?: string;
   year?: number;
   genres?: string[];
+  providerId?: string;
 }): MediaItem {
   const now = Date.now();
   return {
@@ -127,6 +128,7 @@ export function createUrlMedia(input: {
     posterUri: input.posterUri?.trim() || undefined,
     year: input.year,
     genres: input.genres,
+    providerId: input.providerId?.trim() || undefined,
     createdAt: now,
     updatedAt: now,
   };

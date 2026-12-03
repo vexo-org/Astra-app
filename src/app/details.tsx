@@ -117,7 +117,7 @@ export default function DetailsScreen() {
   } = useApp();
   const router = useRouter();
 
-  const isProviderMode = Boolean(params.link && params.provider);
+  const isProviderMode = Boolean(params.link);
   const rawProviderLink = params.link?.trim() || '';
   // Some providers (e.g. netflixMirror) encode the season/episode as a
   // trailing "|S|E". Continue-watching rows opened from an episode resolve to
@@ -130,6 +130,8 @@ export default function DetailsScreen() {
   const [isLoadingMeta, setIsLoadingMeta] = useState(isProviderMode);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [resolvedProvider, setResolvedProvider] = useState(providerValue);
+  const effectiveProvider = resolvedProvider || providerValue;
   const providerSavedEntry = data.media.find(
     (m) => m.source?.type === 'url' && m.source.uri === providerLink,
   );
@@ -165,13 +167,67 @@ export default function DetailsScreen() {
     }
 
     const controller = new AbortController();
-    // continue-watching row reuses the full linkList fetched from home instead
-    // of re-hitting a flaky provider that may return a single episode.
-    const cacheKey = `contentInfo:${providerValue}:${providerLink}`;
 
     void (async () => {
       setIsLoadingMeta(true);
       setMetaError(null);
+
+      // Older library items were saved without a providerId. Recover it from the
+      // cached `contentInfo:<provider>:<link>` entries (written on home/hero
+      // prefetch) so the rich details (synopsis + season/episode list) load,
+      // exactly like opening the poster from the home catalog.
+      let providerForFetch = providerValue;
+      if (!providerForFetch) {
+        try {
+          const keys = await cacheStorage.getKeys();
+          const suffix = `:${providerLink}`;
+          const hit = keys.find(
+            (key) => key.startsWith('contentInfo:') && key.endsWith(suffix),
+          );
+          if (hit) {
+            providerForFetch = hit.slice(
+              'contentInfo:'.length,
+              hit.length - suffix.length,
+            );
+          }
+          // Fall back to the cached home catalog rows: the provider whose rows
+          // contain this link is the one to fetch metadata from.
+          if (!providerForFetch) {
+            const rowKeys = keys.filter((key) =>
+              key.startsWith('astra:home_rows:'),
+            );
+            for (const rowKey of rowKeys) {
+              const parts = rowKey.split(':');
+              const candidate = parts[3];
+              if (!candidate) continue;
+              const stored = cacheStorage.getString(rowKey);
+              if (!stored) continue;
+              try {
+                const rows = JSON.parse(stored) as Array<{
+                  Posts?: Array<{ link?: string }>;
+                }>;
+                const found = rows.some((row) =>
+                  (row.Posts || []).some((post) => post.link === providerLink),
+                );
+                if (found) {
+                  providerForFetch = candidate;
+                  break;
+                }
+              } catch {
+                // ignore corrupt row cache
+              }
+            }
+          }
+        } catch {
+          // ignore — fall through with empty provider
+        }
+      }
+      if (providerForFetch !== resolvedProvider) {
+        setResolvedProvider(providerForFetch);
+      }
+      // continue-watching row reuses the full linkList fetched from home instead
+      // of re-hitting a flaky provider that may return a single episode.
+      const cacheKey = `contentInfo:${providerForFetch}:${providerLink}`;
 
       if (reloadKey === 0) {
         const cached = cacheStorage.getString(cacheKey);
@@ -207,7 +263,7 @@ export default function DetailsScreen() {
           meta = await Promise.race([
             providerManager.getMetaData({
               link: providerLink,
-              provider: providerValue,
+              provider: providerForFetch,
               signal: controller.signal,
             }),
             new Promise<never>((_, reject) =>
@@ -300,7 +356,7 @@ export default function DetailsScreen() {
     const cwEntry = (data.continueWatching ?? [])
       .filter(
         (e) =>
-          e.providerValue === providerValue &&
+          e.providerValue === effectiveProvider &&
           (e.infoUrl === providerLink ||
             e.infoUrl === rawProviderLink ||
             e.link === rawProviderLink) &&
@@ -344,7 +400,7 @@ export default function DetailsScreen() {
       router.push({
         pathname: '/player',
         params: {
-          provider: providerValue,
+          provider: effectiveProvider,
           title: displayTitle,
           image: cwEntry.poster || posterImage,
           link: cwEntry.link || cwEntry.infoUrl,
@@ -360,7 +416,7 @@ export default function DetailsScreen() {
       router.push({
         pathname: '/player',
         params: {
-          provider: providerValue,
+          provider: effectiveProvider,
           title: displayTitle,
           image: posterImage,
           link,
@@ -376,7 +432,7 @@ export default function DetailsScreen() {
       router.push({
         pathname: '/player',
         params: {
-          provider: providerValue,
+          provider: effectiveProvider,
           title: displayTitle,
           image: ep.image || posterImage,
           link: ep.link,
@@ -687,7 +743,7 @@ export default function DetailsScreen() {
                       fontFamily: 'Inter_700Bold',
                       fontSize: 14,
                     }}>
-                    {providerValue}
+                    {effectiveProvider}
                   </Text>
                 </View>
               </View>
@@ -765,6 +821,7 @@ export default function DetailsScreen() {
                       kind: (info?.type as MediaKind) || 'video',
                       description: info?.synopsis,
                       posterUri: info?.poster || params.poster,
+                      providerId: effectiveProvider,
                     });
                     if (!isWatchlisted(added.id)) toggleWatchlist(added.id);
                   }}
@@ -812,9 +869,10 @@ export default function DetailsScreen() {
               <View style={{ backgroundColor: '#000000', paddingHorizontal: 20, paddingTop: 36 }}>
                 <SeasonList
                   linkList={displayLinkList}
-                  providerValue={providerValue}
+                  providerValue={effectiveProvider}
                   metaTitle={displayTitle}
                   type={info?.type || cwEntry?.type || 'movie'}
+                  synopsis={info?.synopsis || undefined}
                   poster={{
                     poster: posterImage,
                     background: backgroundImage,

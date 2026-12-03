@@ -88,6 +88,13 @@ export interface DownloadRecord {
   id: string;
   mediaId?: string;
   posterUri?: string;
+  background?: string;
+  synopsis?: string;
+  episodeName?: string;
+  seasonTitle?: string;
+  provider?: string;
+  infoUrl?: string;
+  sourceLink?: string;
   title: string;
   url: string;
   headers?: Record<string, string>;
@@ -141,6 +148,11 @@ export interface AppSettings {
   controlStyle: string;
   playerControlAppearance?: import('../lib/player/controlStyle').PlayerControlAppearance;
   subtitleStyle: string;
+  subtitleFontFamily: string;
+  subtitleEdgeType: 'outline' | 'dropShadow' | 'raised' | 'depressed' | 'none';
+  subtitleEdgeColor: string;
+  subtitleOutlineWidth: number;
+  subtitleTextOpacity: number;
   doubleTapSeek: boolean;
   controlTimeout: number;
   alwaysCast: boolean;
@@ -156,6 +168,16 @@ export interface AppSettings {
   warpEnabled: boolean;
   byeDpiEnabled: boolean;
   byeDpiArgs: string;
+  openVideosFromOtherApps: boolean;
+  useExternalPlayer: boolean;
+  torrentFullDownload: boolean;
+  ambientSpread: number;
+  ambientResponseMs: number;
+  hideSeekButtons: boolean;
+  showMediaControls: boolean;
+  bufferSizeMs: number;
+  forwardBufferMB: number;
+  backBufferMB: number;
 }
 
 export interface ProviderConfig {

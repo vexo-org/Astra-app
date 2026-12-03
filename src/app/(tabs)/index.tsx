@@ -9,7 +9,6 @@ import {
   useState,
 } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -33,7 +32,6 @@ import { AppHeader } from '../../components/common/AppHeader';
 import { AppButton } from '../../components/common/AppButton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { AddMediaSheet } from '../../components/AddMediaSheet';
-import { HeroCarousel } from '../../components/HeroCarousel';
 import ProviderDrawer from '../../components/ProviderDrawer';
 import ProviderIcon from '../../components/ProviderIcon';
 import { ProviderHeroCarousel } from '../../components/provider/ProviderHeroCarousel';
@@ -46,7 +44,6 @@ import { providerManager } from '../../lib/services/ProviderManager';
 import { radii, spacing } from '../../theme';
 import { ContinueWatching } from '../../components/ContinueWatching';
 import { StatusBarScrim } from '../../components/ui/StatusBarScrim';
-import { ContentRow } from '../../components/ContentRow';
 import { TVFocusable } from '../../components/tv';
 import { isTV } from '../../lib/tv/constants';
 
@@ -380,29 +377,7 @@ export default function HomeScreen() {
       .slice(0, 10);
   }, [data.media, data.progress, data.continueWatching, postLinkByTitle]);
 
-  const watchlist = useMemo(
-    () =>
-      data.watchlist
-        .map((id) => data.media.find((item) => item.id === id))
-        .filter((item): item is NonNullable<typeof item> => Boolean(item)),
-    [data.media, data.watchlist],
-  );
-
-  const recent = useMemo(
-    () => [...data.media].sort((a, b) => b.updatedAt - a.updatedAt),
-    [data.media],
-  );
-
-  const localHeroItems = useMemo(() => {
-    const pool = [...data.media].sort((a, b) => {
-      const aProgress = data.progress[a.id]?.updatedAt ?? 0;
-      const bProgress = data.progress[b.id]?.updatedAt ?? 0;
-      return bProgress - aProgress || b.updatedAt - a.updatedAt;
-    });
-    return pool.slice(0, 6);
-  }, [data.media, data.progress]);
-
-  const showNoProviderOnboarding = !activeValue && data.media.length === 0;
+  const showNoProviderOnboarding = !activeValue;
 
   const browseProvidersRef = useRef<View>(null);
   useFocusEffect(
@@ -522,6 +497,9 @@ export default function HomeScreen() {
                 <Ionicons name="search" size={28} color="#FFFFFF" />
               </TVFocusable>
             </View>
+            {continueWatching.length > 0 ? (
+              <ContinueWatching items={continueWatching} />
+            ) : null}
             <View style={styles.noProviderWrap}>
               <EmptyState
                 icon="cube-outline"
@@ -588,9 +566,7 @@ export default function HomeScreen() {
                 </View>
                 {enrichedHeroPosts.length > 0 ? (
                   <ProviderHeroCarousel posts={enrichedHeroPosts} providerValue={activeValue} />
-                ) : (
-                  <HeroCarousel items={localHeroItems} />
-                )}
+                ) : null}
               </View>
               {continueWatching.length > 0 ? (
                 <ContinueWatching items={continueWatching} />
@@ -639,71 +615,6 @@ export default function HomeScreen() {
           }
         />
         )}
-
-      {!activeProvider && data.media.length > 0 && (
-        <View style={styles.librarySection}>
-          <View style={styles.sectionEyebrowRow}>
-            <View style={styles.eyebrowLeft}>
-              <Ionicons name="library-outline" size={16} color={accent.color} />
-              <Text style={[styles.eyebrowText, { color: accent.color }]}>
-                Your Library
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add media"
-              onPress={() => setAddVisible(true)}>
-              <Text style={[styles.manageProvidersText, { color: accent.color }]}>
-                Add media
-              </Text>
-            </Pressable>
-          </View>
-
-          {data.media.length === 0 ? (
-            <EmptyState
-              icon="planet-outline"
-              title="Stream online or import local media"
-              message="Install a provider to browse online catalogs, or import a local video file to build your offline library."
-            >
-              <View style={styles.emptyActions}>
-                <AppButton
-                  label="Browse providers"
-                  icon="cube-outline"
-                  onPress={() => router.push('/providers')}
-                  compact
-                />
-                <AppButton
-                  label="Import local video"
-                  icon="folder-open-outline"
-                  variant="secondary"
-                  onPress={() => setAddVisible(true)}
-                  compact
-                />
-              </View>
-            </EmptyState>
-          ) : (
-            <>
-              {watchlist.length > 0 ? (
-                <ContentRow
-                  title="Watchlist"
-                  subtitle="Saved for later"
-                  items={watchlist}
-                  actionLabel="View all"
-                  onAction={() => router.push('/library')}
-                />
-              ) : null}
-
-              <ContentRow
-                title="Recent library"
-                subtitle="Everything you have added"
-                items={recent}
-                actionLabel="Add media"
-                onAction={() => setAddVisible(true)}
-              />
-            </>
-          )}
-        </View>
-      )}
     </GestureHandlerRootView>
       </Drawer>
 

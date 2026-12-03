@@ -11,6 +11,7 @@ interface SettingsSliderRowProps {
   max: number;
   step?: number;
   valueDisplay?: string | number;
+  widestValue?: string;
   onValueChange: (value: number) => void;
   onValueChangeFinished?: (value: number) => void;
   divider?: boolean;
@@ -24,12 +25,15 @@ export function SettingsSliderRow({
   max,
   step = 1,
   valueDisplay,
+  widestValue,
   onValueChange,
   onValueChangeFinished,
   divider = true,
 }: SettingsSliderRowProps) {
   const { colors, accent } = useTheme();
   const display = valueDisplay !== undefined ? valueDisplay : value;
+  // Reserve room for the widest value so the chip does not resize as it changes.
+  const chipMinWidth = widestValue ? Math.max(48, widestValue.length * 8) : undefined;
 
   return (
     <View style={[styles.row, divider && styles.divider, { borderBottomColor: colors.border }]}>
@@ -42,7 +46,7 @@ export function SettingsSliderRow({
             </Text>
           ) : null}
         </View>
-        <View style={[styles.chip, { backgroundColor: colors.surfaceContainerHighest }]}>
+        <View style={[styles.chip, { backgroundColor: colors.surfaceContainerHighest, minWidth: chipMinWidth, alignItems: 'center' }]}>
           <Text style={[M3_TYPE.titleSmall, { color: accent.color, fontWeight: '700' }]}>{display}</Text>
         </View>
       </View>

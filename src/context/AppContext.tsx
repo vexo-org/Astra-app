@@ -407,8 +407,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             lastNotifiedAt = now;
             const label =
               totalBytes > 0
-                ? `${(bytesWritten / 1048576).toFixed(1)} MB / ${(totalBytes / 1048576).toFixed(1)} MB • ${percent}%`
-                : `${percent}%`;
+                ? `${Math.round(bytesWritten / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`
+                : 'Downloading';
             void notificationService.showDownloadProgress(
               record.title,
               record.id,
@@ -560,6 +560,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       url,
       mediaId,
       posterUri,
+      background,
+      synopsis,
+      episodeName,
+      seasonTitle,
+      provider,
+      infoUrl,
+      sourceLink,
       headers,
       fileType,
       downloadLocation,
@@ -568,6 +575,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       url: string;
       mediaId?: string;
       posterUri?: string;
+      background?: string;
+      synopsis?: string;
+      episodeName?: string;
+      seasonTitle?: string;
+      provider?: string;
+      infoUrl?: string;
+      sourceLink?: string;
       headers?: Record<string, string>;
       fileType?: string;
       downloadLocation?: {
@@ -582,6 +596,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         id,
         mediaId,
         posterUri,
+        background,
+        synopsis,
+        episodeName,
+        seasonTitle,
+        provider,
+        infoUrl,
+        sourceLink,
         title: title.trim() || 'Untitled download',
         url: url.trim(),
         headers,
@@ -603,6 +624,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       const record = dataRef.current.downloads.find((entry) => entry.id === id);
       if (!record || record.status !== 'active') return;
+      const pauseProgress =
+        record.totalBytes && record.totalBytes > 0
+          ? (record.bytesWritten || 0) / record.totalBytes
+          : 0;
+      const pauseLabel =
+        record.totalBytes && record.totalBytes > 0
+          ? `${Math.round((record.bytesWritten || 0) / 1048576)} / ${Math.round(record.totalBytes / 1048576)} MB`
+          : 'Downloading';
+      void notificationService.showDownloadPaused(
+        record.title,
+        record.id,
+        pauseProgress,
+        pauseLabel,
+      );
       const task = tasksRef.current.get(id);
       if (task) {
         try {
@@ -629,6 +664,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const record = dataRef.current.downloads.find((entry) => entry.id === id);
       if (!record || record.status !== 'paused') return;
+      void notificationService.showDownloadStarting(record.title, record.id);
       const task = tasksRef.current.get(id);
       if (task) {
         patchDownload(id, { status: 'active' });
