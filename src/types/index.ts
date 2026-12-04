@@ -100,9 +100,10 @@ export interface DownloadRecord {
   headers?: Record<string, string>;
   fileType?: string;
   downloadLocation?: {
-    type: 'saf';
-    uri: string;
-    label: string;
+    type: 'saf' | 'path';
+    uri?: string;
+    path?: string;
+    label?: string;
   };
   destinationUri?: string;
   status: DownloadStatus;

@@ -307,7 +307,7 @@ export default function SeasonList({
         };
         const stored = getStoredDownloadLocation();
         if (stored && (await validateDownloadLocationAccess(stored))) {
-          enqueueDownload({ ...payload, downloadLocation: stored });
+          enqueueDownload({ ...payload, downloadLocation: stored as any });
         } else {
           pendingDownloadRef.current = payload;
           setLocationDialogVisible(true);
@@ -332,7 +332,7 @@ export default function SeasonList({
       storeDownloadLocation(location);
       const pending = pendingDownloadRef.current;
       if (pending) {
-        enqueueDownload({ ...pending, downloadLocation: location });
+        enqueueDownload({ ...pending, downloadLocation: location as any });
       }
       pendingDownloadRef.current = null;
       setLocationDialogVisible(false);

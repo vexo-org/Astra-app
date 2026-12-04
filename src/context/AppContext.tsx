@@ -425,9 +425,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const safUri = await downloadFileToSaf(
             record.url,
             record.headers,
-            record.downloadLocation.uri,
+            record.downloadLocation.uri!,
             fileName,
-            record.fileType,
+            record.fileType || 'mp4',
             onProgress,
             (task) => tasksRef.current.set(record.id, task as never),
             record.resumeState,

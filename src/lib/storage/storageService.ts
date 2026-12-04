@@ -147,3 +147,8 @@ export const mainStorage: IStorageService = new StorageService();
 export const cacheStorage: IStorageService = new StorageService('cache');
 export const providerKvStorage: IStorageService = new StorageService('provider_kv');
 export const providerCookieStorage: IStorageService = new StorageService('provider_cookies');
+export const createZustandStorage = (storage = mainStorage) => ({
+  getItem: (name: string) => storage.getString(name) ?? null,
+  setItem: (name: string, value: string) => storage.setString(name, value),
+  removeItem: (name: string) => storage.delete(name),
+});

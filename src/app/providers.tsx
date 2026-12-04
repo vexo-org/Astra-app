@@ -293,11 +293,6 @@ export default function ProvidersScreen() {
       // onboarding gate (which depends on the active provider) updates
       // immediately instead of waiting for an AppState change.
       syncFromStorage();
-      // First provider ever installed: take the user straight to Home so the
-      // "No provider installed" onboarding screen does not linger.
-      if (!hadActiveProvider) {
-        (navigation as any).navigate('TabStack', { screen: 'HomeStack' });
-      }
     } catch (err) {
       showDialog(
         'Installation error',
