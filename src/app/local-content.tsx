@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { WatchListStackParamList } from '../lib/navigation/navigationRef';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../context/AppContext';
@@ -40,7 +42,7 @@ function ImportAction({
 }
 
 export default function LocalContentScreen() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<WatchListStackParamList>>();
   const { colors, accent } = useTheme();
   const { importFolder } = useApp();
   const [busy, setBusy] = useState('');
@@ -63,7 +65,7 @@ export default function LocalContentScreen() {
         setError('No supported video files found in this folder.');
         return;
       }
-      router.back();
+      navigation.goBack();
     } catch (cause) {
       setBusy('');
       setError(cause instanceof Error ? cause.message : 'Import failed');
@@ -76,7 +78,7 @@ export default function LocalContentScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           style={[styles.backBtn, { backgroundColor: colors.surfaceContainerHigh }]}>
           <Ionicons name="arrow-back" size={20} color={accent.color} />
         </Pressable>

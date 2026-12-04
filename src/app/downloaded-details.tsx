@@ -16,7 +16,9 @@ import { AppButton } from '../components/common/AppButton';
 import DropdownField from '../components/ui/DropdownField';
 import { TVFocusable } from '../components/tv';
 import { useApp, useTheme } from '../context/AppContext';
-import { useLocalSearchParams, useRouter } from '../lib/navigation/navShim';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { DownloadsStackParamList } from '../lib/navigation/navigationRef';
 import {
   getDownloadSeasonTitle,
   groupCompletedDownloads,
@@ -30,9 +32,9 @@ import { formatBytes } from '../utils';
 export default function DownloadedDetailsScreen() {
   const { colors, accent } = useTheme();
   const { data, removeDownload } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<DownloadsStackParamList>>();
+  const params = (useRoute().params ?? {}) as { groupId?: string };
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ groupId?: string }>();
 
   const group = useMemo(
     () =>
@@ -250,7 +252,7 @@ export default function DownloadedDetailsScreen() {
               <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                onPress={() => (selecting ? exitSelection() : router.back())}
+                onPress={() => (selecting ? exitSelection() : navigation.goBack())}
                 borderRadius={18}
                 focusBorderColor={accent.color}
                 style={[styles.heroBack, { top: insets.top + 12 }]}>
@@ -389,7 +391,7 @@ export default function DownloadedDetailsScreen() {
             <AppButton
               label="Go back"
               icon="arrow-back"
-              onPress={() => router.back()}
+              onPress={() => navigation.goBack()}
               style={{ marginTop: 20 }}
             />
           </View>

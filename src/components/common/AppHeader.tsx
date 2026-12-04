@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../lib/navigation/navigationRef';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
@@ -16,7 +18,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ title, subtitle, showBack, right, large }: AppHeaderProps) {
   const { colors } = useTheme();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   return (
     <View style={[styles.row, large && styles.large]}>
       {showBack ? (
@@ -24,7 +26,7 @@ export function AppHeader({ title, subtitle, showBack, right, large }: AppHeader
           accessibilityRole="button"
           accessibilityLabel="Go back"
           hasTVPreferredFocus
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={radii.pill}
           focusBorderColor={colors.text}
           style={[

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../../lib/navigation/navigationRef';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { TVFocusable } from '../tv';
@@ -22,7 +24,7 @@ interface MediaCardProps {
 export function MediaCard({ item, width = 156, aspectRatio, showProgress = true, selected, selectionMode, showBadge = true, onLongPress }: MediaCardProps) {
   const { colors, accent } = useTheme();
   const { data, isWatchlisted } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const progress = data.progress[item.id];
   const percent = progress && progress.durationSeconds > 0
     ? (progress.positionSeconds / progress.durationSeconds) * 100
@@ -37,18 +39,15 @@ export function MediaCard({ item, width = 156, aspectRatio, showProgress = true,
       accessibilityLabel={`Open ${item.title}`}
       onPress={() => {
         if (item.source.type === 'url') {
-          router.push({
-            pathname: '/details',
-            params: {
-              id: item.id,
-              link: item.source.uri,
-              provider: item.providerId,
-              title: item.title,
-              poster: item.posterUri,
-            },
+          navigation.navigate('Info', {
+            id: item.id,
+            link: item.source.uri,
+            provider: item.providerId,
+            title: item.title,
+            poster: item.posterUri,
           });
         } else {
-          router.push({ pathname: '/details', params: { id: item.id } });
+          navigation.navigate('Info', { id: item.id });
         }
       }}
       onLongPress={onLongPress}

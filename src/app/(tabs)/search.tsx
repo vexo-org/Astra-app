@@ -1,5 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SearchStackParamList } from '../../lib/navigation/navigationRef';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -24,7 +26,7 @@ const OMDB_DEBOUNCE_MS = 300;
 export default function SearchScreen() {
   const { colors, accent } = useTheme();
   const { data, addSearchHistory, removeSearchHistory, clearSearchHistory } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SearchStackParamList>>();
 
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<IMDbSuggestion[]>([]);
@@ -138,10 +140,10 @@ export default function SearchScreen() {
       if (trimmed) {
         addSearchHistory(trimmed);
         setQuery(trimmed);
-        (router.push as any)({ pathname: '/search-results', params: { filter: trimmed } });
+        navigation.navigate('SearchResults', { filter: trimmed });
       }
     },
-    [addSearchHistory, router],
+    [addSearchHistory, navigation],
   );
 
   const handleSelectSuggestion = useCallback(

@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
 import { useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -14,7 +16,7 @@ import { SyncSheet } from '../../components/SyncSheet';
 import { M3_TYPE, spacing } from '../../theme';
 
 export default function DataSettings() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const { colors, accent } = useTheme();
   const { data, resetAll, removeProvider, toggleProvider, clearProgress, clearContinueWatching } = useApp();
   const [providerVisible, setProviderVisible] = useState(false);
@@ -49,7 +51,7 @@ export default function DataSettings() {
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />

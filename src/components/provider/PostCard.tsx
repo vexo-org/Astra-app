@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../../lib/navigation/navigationRef';
 import { memo, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
@@ -53,21 +55,18 @@ const PostCard = memo(function PostCard({
   onLongPress,
 }: PostCardProps) {
   const { colors, accent } = useTheme();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const ratio = useMemo(() => normalizeAspectRatio(aspectRatio ?? post.aspectRatio), [aspectRatio, post.aspectRatio]);
   const posterHeight = Math.round(width / ratio);
   const cornerRadius = post.borderRadius ?? radii.lg;
 
   const openDetails = () => {
     if (!interactive) return;
-    router.push({
-      pathname: '/details',
-      params: {
-        link: post.link,
-        provider: post.provider || providerValue,
-        title: post.title,
-        poster: post.image || '',
-      },
+    navigation.navigate('Info', {
+      link: post.link,
+      provider: post.provider || providerValue,
+      title: post.title,
+      poster: post.image || '',
     });
   };
 

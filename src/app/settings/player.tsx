@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
@@ -27,7 +29,7 @@ const fitOptions: { key: NonNullable<import('../../types').AppSettings['playerCo
 ];
 
 export default function PlayerSettings() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const { colors } = useTheme();
   const { data, updateSettings } = useApp();
   const settings = data.settings;
@@ -38,7 +40,7 @@ export default function PlayerSettings() {
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />
@@ -50,30 +52,25 @@ export default function PlayerSettings() {
       </Text>
 
       <SettingsGroup title="Customize player">
+        <SettingRow
+          title="Control layout"
+          description="Arrange, move, and hide controls"
+          onPress={() => navigation.navigate('PlayerControlSettings')}
+        />
+        <SettingRow
+          title="Subtitle style"
+          description="Font, colors, background, placement, and more"
+          onPress={() => navigation.navigate('SubTitlesPreferences')}
+          divider={false}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Control appearance">
         <OptionChipRow
           label="Control style"
           options={controlStyles}
           value={settings.controlStyle}
           onChange={(value) => updateSettings({ controlStyle: value })}
-        />
-        <OptionChipRow
-          label="Control timeout"
-          options={controlTimeouts}
-          value={settings.controlTimeout}
-          format={(value) => `${value}s`}
-          onChange={(value) => updateSettings({ controlTimeout: value })}
-        />
-        <SettingRow
-          title="Double-tap seek"
-          description="Double-tap left or right to seek by the configured step."
-          value={settings.doubleTapSeek}
-          onValueChange={(value) => updateSettings({ doubleTapSeek: value })}
-        />
-        <SettingRow
-          title="Subtitle style"
-          description="Font, colors, background, placement, and more"
-          onPress={() => router.push('/settings/subtitles')}
-          divider={false}
         />
       </SettingsGroup>
 

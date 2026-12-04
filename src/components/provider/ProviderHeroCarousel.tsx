@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../../lib/navigation/navigationRef';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -43,31 +45,25 @@ const HeroSlide = memo(function HeroSlide({
   dragStyle: any;
 }) {
   const { colors } = useTheme();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
 
   const openDetails = () => {
-    router.push({
-      pathname: '/details',
-      params: {
-        link: post.link,
-        provider: post.provider || providerValue,
-        title: post.title,
-        poster: post.image || '',
-      },
+    navigation.navigate('Info', {
+      link: post.link,
+      provider: post.provider || providerValue,
+      title: post.title,
+      poster: post.image || '',
     });
   };
 
   const playNow = () => {
-    router.push({
-      pathname: '/player',
-      params: {
-        link: post.link,
-        provider: post.provider || providerValue,
-        title: post.title,
-        image: post.image || '',
-        sourceLink: post.link,
-        type: 'movie',
-      },
+    (navigation as any).navigate('Player', {
+      link: post.link,
+      provider: post.provider || providerValue,
+      title: post.title,
+      image: post.image || '',
+      sourceLink: post.link,
+      type: 'movie',
     });
   };
 
@@ -164,7 +160,7 @@ export function ProviderHeroCarousel({
     transform: [{ translateX: dragX.get() }],
   }));
 
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
 
   // Auto-rotate only from React thread
   useEffect(() => {
@@ -218,14 +214,11 @@ export function ProviderHeroCarousel({
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-    router.push({
-      pathname: '/details',
-      params: {
-        link: hero.link,
-        provider: hero.provider || providerValue,
-        title: hero.title,
-        poster: hero.image || '',
-      },
+    navigation.navigate('Info', {
+      link: hero.link,
+      provider: hero.provider || providerValue,
+      title: hero.title,
+      poster: hero.image || '',
     });
   };
 
@@ -235,14 +228,11 @@ export function ProviderHeroCarousel({
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-    router.push({
-      pathname: '/details',
-      params: {
-        link: hero.link,
-        provider: hero.provider || providerValue,
-        title: hero.title,
-        poster: hero.image || '',
-      },
+    navigation.navigate('Info', {
+      link: hero.link,
+      provider: hero.provider || providerValue,
+      title: hero.title,
+      poster: hero.image || '',
     });
   };
 

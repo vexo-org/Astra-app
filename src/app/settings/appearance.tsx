@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isDynamicColorAvailable } from '@expo/ui/jetpack-compose';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
 import { useState } from 'react';
 import { Platform, StyleSheet, Switch, Text, ToastAndroid, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -20,7 +22,7 @@ const LAUNCHER_ICONS: { id: LauncherIcon; label: string; color: string }[] = [
 ];
 
 export default function AppearanceSettings() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const { colors, accent } = useTheme();
   const { data, updateSettings } = useApp();
   const settings = data.settings;
@@ -44,7 +46,7 @@ export default function AppearanceSettings() {
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />

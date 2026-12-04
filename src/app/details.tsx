@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from '../lib/navigation/navShim';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../lib/navigation/navigationRef';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -92,13 +94,13 @@ const formatRemaining = (seconds: number): string => {
 };
 
 export default function DetailsScreen() {
-  const params = useLocalSearchParams<{
+  const params = (useRoute().params ?? {}) as {
     id?: string;
     link?: string;
     provider?: string;
     title?: string;
     poster?: string;
-  }>();
+  };
   const { colors, accent: baseAccent, isDark } = useTheme();
   const onAccent = isDark ? '#08080F' : '#FFFFFF';
   const safe = useSafeAreaInsets();
@@ -115,7 +117,7 @@ export default function DetailsScreen() {
     addToCollection,
     removeFromCollection,
   } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
 
   const isProviderMode = Boolean(params.link);
   const rawProviderLink = params.link?.trim() || '';
@@ -397,52 +399,43 @@ export default function DetailsScreen() {
 
     const playResume = () => {
       if (!cwEntry) return;
-      router.push({
-        pathname: '/player',
-        params: {
-          provider: effectiveProvider,
-          title: displayTitle,
-          image: cwEntry.poster || posterImage,
-          link: cwEntry.link || cwEntry.infoUrl,
-          sourceLink: providerLink,
-          type: cwEntry.type || 'movie',
-          episodeTitle: cwEntry.episodeTitle,
-          positionSeconds: cwEntry.positionSeconds,
-        },
+      (navigation as any).navigate('Player', {
+        provider: effectiveProvider,
+        title: displayTitle,
+        image: cwEntry.poster || posterImage,
+        link: cwEntry.link || cwEntry.infoUrl,
+        sourceLink: providerLink,
+        type: cwEntry.type || 'movie',
+        episodeTitle: cwEntry.episodeTitle,
+        positionSeconds: cwEntry.positionSeconds,
       });
     };
 
     const playDirect = (link: string, type = 'movie', episodeTitle?: string) => {
-      router.push({
-        pathname: '/player',
-        params: {
-          provider: effectiveProvider,
-          title: displayTitle,
-          image: posterImage,
-          link,
-          sourceLink: providerLink,
-          type,
-          episodeTitle,
-          positionSeconds: 0,
-        },
+      (navigation as any).navigate('Player', {
+        provider: effectiveProvider,
+        title: displayTitle,
+        image: posterImage,
+        link,
+        sourceLink: providerLink,
+        type,
+        episodeTitle,
+        positionSeconds: 0,
       });
     };
 
     const playEpisode = (ep: EpisodeLink, list: EpisodeLink[]) => {
-      router.push({
-        pathname: '/player',
-        params: {
-          provider: effectiveProvider,
-          title: displayTitle,
-          image: ep.image || posterImage,
-          link: ep.link,
-          sourceLink: providerLink,
-          episodeLink: ep.link,
-          episodesMeta: list.length > 0 ? JSON.stringify(list) : undefined,
-          type: 'episode',
-          episodeTitle: ep.title,
-          positionSeconds: 0,
-        },
+      (navigation as any).navigate('Player', {
+        provider: effectiveProvider,
+        title: displayTitle,
+        image: ep.image || posterImage,
+        link: ep.link,
+        sourceLink: providerLink,
+        episodeLink: ep.link,
+        episodesMeta: list.length > 0 ? JSON.stringify(list) : undefined,
+        type: 'episode',
+        episodeTitle: ep.title,
+        positionSeconds: 0,
       });
     };
 
@@ -488,7 +481,7 @@ export default function DetailsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               hasTVPreferredFocus
-              onPress={() => router.back()}
+              onPress={() => navigation.goBack()}
               borderRadius={22}
               style={{
                 alignItems: 'center',
@@ -533,7 +526,7 @@ export default function DetailsScreen() {
                 label="Go Back"
                 icon="arrow-back"
                 variant="secondary"
-                onPress={() => router.back()}
+                onPress={() => navigation.goBack()}
                 compact
               />
             </View>
@@ -616,7 +609,7 @@ export default function DetailsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
                   hasTVPreferredFocus
-                  onPress={() => router.back()}
+                  onPress={() => navigation.goBack()}
                   borderRadius={22}
                   style={{
                     alignItems: 'center',
@@ -763,9 +756,9 @@ export default function DetailsScreen() {
                   icon="search-outline"
                   label="Search"
                   onPress={() =>
-                    router.push({
-                      pathname: '/search-results',
-                      params: { filter: displayTitle },
+                    (navigation as any).navigate('TabStack', {
+                      screen: 'SearchStack',
+                      params: { screen: 'SearchResults', params: { filter: displayTitle } },
                     })
                   }
                 />
@@ -777,7 +770,7 @@ export default function DetailsScreen() {
                       const url = info.webUrl?.trim();
                       if (!url) return;
                       if (isSafeExternalUrl(url)) {
-                        router.push({ pathname: '/webview', params: { link: url } });
+                        (navigation as any).navigate('Webview', { link: url });
                       } else {
                         Linking.openURL(url).catch(() => {});
                       }
@@ -927,7 +920,7 @@ export default function DetailsScreen() {
   }
 
   const play = (episodeId?: string) => {
-    router.push({ pathname: '/player', params: { id: item.id, episodeId } });
+    (navigation as any).navigate('Player', { id: item.id, episodeId });
   };
 
   const confirmDelete = () => {
@@ -938,7 +931,7 @@ export default function DetailsScreen() {
         style: 'destructive',
         onPress: () => {
           removeMedia(item.id);
-          router.back();
+          navigation.goBack();
         },
       },
     ]);

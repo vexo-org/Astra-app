@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from '../lib/navigation/navShim';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../lib/navigation/navigationRef';
 import { useTheme } from '../context/AppContext';
 import { isSafeExternalUrl } from '../lib/sandbox/urlGuard';
 import { M3_TYPE, radii, spacing } from '../theme';
@@ -21,8 +23,8 @@ import { M3_TYPE, radii, spacing } from '../theme';
  * provider's website here. Header has back / forward / open-in-browser / close,
  */
 export default function WebviewScreen() {
-  const { link } = useLocalSearchParams<{ link?: string }>();
-  const router = useRouter();
+  const { link } = (useRoute().params ?? {}) as { link?: string };
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors, accent } = useTheme();
   const insets = useSafeAreaInsets();
   const webRef = useRef<any>(null);
@@ -95,7 +97,7 @@ export default function WebviewScreen() {
           {iconBtn('Go back', 'arrow-back', () => webRef.current?.goBack(), !canGoBack)}
           {iconBtn('Go forward', 'arrow-forward', () => webRef.current?.goForward(), !canGoForward)}
           {iconBtn('Open in browser', 'open-in-new', openExternally)}
-          {iconBtn('Close web view', 'close', () => router.back())}
+          {iconBtn('Close web view', 'close', () => navigation.goBack())}
         </View>
       </View>
 

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
-import { useLocalSearchParams, useRouter } from '../lib/navigation/navShim';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SearchStackParamList } from '../lib/navigation/navigationRef';
 import {
   Pressable,
   ScrollView,
@@ -36,10 +38,10 @@ interface SearchPageData {
 export default function SearchResultsScreen() {
   const { colors, accent } = useTheme();
   const { installedProviders, activeProvider } = useProviderLibrary();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SearchStackParamList>>();
   const insets = useSafeAreaInsets();
 
-  const params = useLocalSearchParams<{ filter?: string }>();
+  const params = (useRoute().params ?? {}) as { filter?: string };
   const filter = params.filter ?? '';
 
   const searchableProviders = installedProviders;
@@ -270,20 +272,17 @@ export default function SearchResultsScreen() {
           cardWidth={124}
           showEmpty={isEmptyResult}
           onAction={() =>
-            router.push({
-              pathname: '/catalog',
-              params: {
-                title: item.name,
-                provider: item.value,
-                searchQuery: filter,
-                initialLinks: JSON.stringify(posts),
-              },
+            navigation.navigate('ScrollList', {
+              title: item.name,
+              provider: item.value,
+              searchQuery: filter,
+              initialLinks: JSON.stringify(posts),
             })
           }
         />
       );
     },
-    [loading, searchData, emptyResults, router, filter],
+    [loading, searchData, emptyResults, navigation, filter],
   );
 
   const searchSliders = useMemo(
@@ -313,7 +312,7 @@ export default function SearchResultsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            onPress={() => router.back()}
+            onPress={() => navigation.goBack()}
             style={styles.backBtn}>
             <Ionicons name="arrow-back" size={24} color={accent.color} />
           </Pressable>

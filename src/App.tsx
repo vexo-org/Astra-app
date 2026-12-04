@@ -57,6 +57,7 @@ import SettingsAppearance from './app/settings/appearance';
 import SettingsData from './app/settings/data';
 import SettingsPlayer from './app/settings/player';
 import SettingsSubtitles from './app/settings/subtitles';
+import SettingsControl from './app/settings/control';
 import SettingsPreferences from './app/settings/preferences';
 
 // (JS paused) instead of running in the background. Without this, freezeOnBlur
@@ -148,6 +149,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen name="Appearance" component={SettingsAppearance} />
       <SettingsStack.Screen name="PlayerSettings" component={SettingsPlayer} />
       <SettingsStack.Screen name="SubTitlesPreferences" component={SettingsSubtitles} />
+      <SettingsStack.Screen name="PlayerControlSettings" component={SettingsControl} />
       <SettingsStack.Screen name="Preferences" component={SettingsPreferences} />
       <SettingsStack.Screen name="DataManagement" component={SettingsData} />
       <SettingsStack.Screen name="About" component={SettingsAbout} />

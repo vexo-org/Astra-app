@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from '../lib/navigation/navShim';
+import { useRoute } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -22,13 +22,13 @@ import { radii, spacing } from '../theme';
 import PostCard, { normalizeAspectRatio } from '../components/provider/PostCard';
 
 export default function CatalogScreen() {
-  const params = useLocalSearchParams<{
+  const params = (useRoute().params ?? {}) as {
     title?: string;
     provider?: string;
     filter?: string;
     searchQuery?: string;
     initialLinks?: string;
-  }>();
+  };
   const { colors, accent } = useTheme();
   const { width } = useWindowDimensions();
 

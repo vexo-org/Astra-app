@@ -1,6 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { useRouter } from '../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../lib/navigation/navigationRef';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -76,7 +78,7 @@ const providerListKey = (item: ProviderExtension) =>
   `${item.source?.author || ''}:${item.value}`;
 
 export default function ProvidersScreen() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const insets = useSafeAreaInsets();
   const { accent, colors } = useTheme();
   const primary = accent.color;
@@ -294,7 +296,7 @@ export default function ProvidersScreen() {
       // First provider ever installed: take the user straight to Home so the
       // "No provider installed" onboarding screen does not linger.
       if (!hadActiveProvider) {
-        router.navigate('/');
+        (navigation as any).navigate('TabStack', { screen: 'HomeStack' });
       }
     } catch (err) {
       showDialog(
@@ -305,7 +307,7 @@ export default function ProvidersScreen() {
     } finally {
       setInstallingProvider(null);
     }
-  }, [activeProvider, loadProviders, setActiveProvider, showDialog, syncFromStorage, router]);
+  }, [activeProvider, loadProviders, setActiveProvider, showDialog, syncFromStorage, navigation]);
 
   const handleUninstallProvider = useCallback((provider: ProviderExtension) => {
     if (!provider?.value) {
@@ -549,7 +551,7 @@ export default function ProvidersScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
           hasTVPreferredFocus={isTV}
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={12}
           focusBorderColor={accent.color}
           style={styles.backButton}>

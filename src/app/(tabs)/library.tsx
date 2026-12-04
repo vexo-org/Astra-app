@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { WatchListStackParamList } from '../../lib/navigation/navigationRef';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -13,7 +15,7 @@ import { radii, spacing } from '../../theme';
 type Filter = 'all' | MediaKind | string;
 
 export default function LibraryScreen() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<WatchListStackParamList>>();
   const { colors, accent } = useTheme();
   const {
     data,
@@ -176,7 +178,7 @@ export default function LibraryScreen() {
               <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel="Import local content"
-                onPress={() => router.push('/local-content')}
+                onPress={() => navigation.navigate('LocalContent')}
                 borderRadius={12}
                 style={[styles.headerIconBtn, { backgroundColor: accent.soft }]}>
                 <Ionicons name="folder-open-outline" size={20} color={accent.color} />

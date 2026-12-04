@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
@@ -22,19 +24,19 @@ interface MenuItem {
 export default function SettingsScreen() {
   const { colors, accent } = useTheme();
   const { installedProviders, activeProvider, setActiveProvider } = useProviderLibrary();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const [query, setQuery] = useState('');
 
   const items = useMemo<MenuItem[]>(
     () => [
-      { title: 'Provider Manager', description: 'Install, update, and test provider extensions', icon: 'cube-outline', onPress: () => router.push('/providers') },
-      { title: 'Appearance', icon: 'color-palette-outline', onPress: () => router.push('/settings/appearance') },
-      { title: 'Player settings', icon: 'play-circle-outline', onPress: () => router.push('/settings/player') },
-      { title: 'Preferences', icon: 'options-outline', onPress: () => router.push('/settings/preferences') },
-      { title: 'Data management', description: 'Backups, custom sources, and sync', icon: 'server-outline', onPress: () => router.push('/settings/data') },
-      { title: 'About ASTRA', icon: 'information-circle-outline', onPress: () => router.push('/settings/about') },
+      { title: 'Provider Manager', description: 'Install, update, and test provider extensions', icon: 'cube-outline', onPress: () => navigation.navigate('Extensions') },
+      { title: 'Appearance', icon: 'color-palette-outline', onPress: () => navigation.navigate('Appearance') },
+      { title: 'Player settings', icon: 'play-circle-outline', onPress: () => navigation.navigate('PlayerSettings') },
+      { title: 'Preferences', icon: 'options-outline', onPress: () => navigation.navigate('Preferences') },
+      { title: 'Data management', description: 'Backups, custom sources, and sync', icon: 'server-outline', onPress: () => navigation.navigate('DataManagement') },
+      { title: 'About ASTRA', icon: 'information-circle-outline', onPress: () => navigation.navigate('About') },
     ],
-    [router],
+    [navigation],
   );
 
   const trimmed = query.trim().toLowerCase();
@@ -135,7 +137,7 @@ export default function SettingsScreen() {
               title="Provider Manager"
               description="Install, update, and test provider extensions"
               icon="cube-outline"
-              onPress={() => router.push('/providers')}
+              onPress={() => navigation.navigate('Extensions')}
               divider={false}
             />
           </SettingsGroup>
@@ -145,9 +147,9 @@ export default function SettingsScreen() {
           </SettingsGroup>
 
           <SettingsGroup title="Options">
-            <SettingRow title="Appearance" icon="color-palette-outline" onPress={() => router.push('/settings/appearance')} />
-            <SettingRow title="Player settings" icon="play-circle-outline" onPress={() => router.push('/settings/player')} />
-            <SettingRow title="Preferences" icon="options-outline" onPress={() => router.push('/settings/preferences')} divider={false} />
+            <SettingRow title="Appearance" icon="color-palette-outline" onPress={() => navigation.navigate('Appearance')} />
+            <SettingRow title="Player settings" icon="play-circle-outline" onPress={() => navigation.navigate('PlayerSettings')} />
+            <SettingRow title="Preferences" icon="options-outline" onPress={() => navigation.navigate('Preferences')} divider={false} />
           </SettingsGroup>
 
           <SettingsGroup title="Data Management">
@@ -155,13 +157,13 @@ export default function SettingsScreen() {
               title="Data management"
               description="Backups, custom sources, and sync"
               icon="server-outline"
-              onPress={() => router.push('/settings/data')}
+              onPress={() => navigation.navigate('DataManagement')}
               divider={false}
             />
           </SettingsGroup>
 
           <SettingsGroup title="About">
-            <SettingRow title="About ASTRA" icon="information-circle-outline" onPress={() => router.push('/settings/about')} divider={false} />
+            <SettingRow title="About ASTRA" icon="information-circle-outline" onPress={() => navigation.navigate('About')} divider={false} />
           </SettingsGroup>
         </>
       )}

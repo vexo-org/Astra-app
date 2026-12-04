@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useFocusEffect } from '@react-navigation/native';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../../lib/navigation/navigationRef';
 import {
   useCallback,
   useEffect,
@@ -86,7 +88,7 @@ const pickHeroPosts = (
 export default function HomeScreen() {
   const { colors, accent } = useTheme();
   const { data } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const [addVisible, setAddVisible] = useState(false);
 
   const {
@@ -406,17 +408,14 @@ export default function HomeScreen() {
   const openCatalog = useCallback(
     (row: HomePageData) => {
       if (!activeValue) return;
-      router.push({
-        pathname: '/catalog',
-        params: {
-          title: row.title,
-          provider: activeValue,
-          filter: row.filter,
-          initialLinks: JSON.stringify(row.Posts || []),
-        },
+      navigation.navigate('ScrollList', {
+        title: row.title,
+        provider: activeValue,
+        filter: row.filter,
+        initialLinks: JSON.stringify(row.Posts || []),
       });
     },
-    [activeValue, router],
+    [activeValue, navigation],
   );
 
   const activeProviderName =
@@ -491,7 +490,7 @@ export default function HomeScreen() {
               <TVFocusable
                 accessibilityRole="button"
                 accessibilityLabel="Search"
-                onPress={() => router.navigate('/search')}
+                onPress={() => (navigation as any).navigate('TabStack', { screen: 'SearchStack' })}
                 borderRadius={16}
                 style={styles.heroTopButton}>
                 <Ionicons name="search" size={28} color="#FFFFFF" />
@@ -512,7 +511,7 @@ export default function HomeScreen() {
                     label="Browse providers"
                     icon="cube-outline"
                     hasTVPreferredFocus
-                    onPress={() => router.push('/providers')}
+                    onPress={() => (navigation as any).navigate('TabStack', { screen: 'SettingsStack', params: { screen: 'Extensions' } })}
                   />
                   <AppButton
                     label="Add media"
@@ -558,7 +557,7 @@ export default function HomeScreen() {
                   <TVFocusable
                     accessibilityRole="button"
                     accessibilityLabel="Search"
-                    onPress={() => router.navigate('/search')}
+                    onPress={() => (navigation as any).navigate('TabStack', { screen: 'SearchStack' })}
                     borderRadius={16}
                     style={styles.heroTopButton}>
                     <Ionicons name="search" size={28} color="#FFFFFF" />

@@ -1,7 +1,7 @@
 import { Alert } from 'react-native';
 import { File } from 'expo-file-system';
 import type { DownloadRecord } from '../types';
-import { router } from './navigation/navigationRef';
+import { navigationRef } from './navigation/navigationRef';
 
 export interface DownloadedMediaGroup {
   id: string;
@@ -72,9 +72,9 @@ export const sortDownloadedEpisodes = (
 
 export const openDownloadRecord = async (record: DownloadRecord): Promise<void> => {
   if (record.mediaId) {
-    (router.push as (args: unknown) => void)({
-      pathname: '/details',
-      params: { id: record.mediaId },
+    (navigationRef.navigate as (...args: any[]) => void)('TabStack', {
+      screen: 'HomeStack',
+      params: { screen: 'Info', params: { id: record.mediaId } },
     });
     return;
   }

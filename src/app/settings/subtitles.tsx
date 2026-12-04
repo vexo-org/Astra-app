@@ -1,5 +1,7 @@
 import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -51,7 +53,7 @@ const EDGE_COLOR_OPTIONS = [
 type EdgeType = 'outline' | 'dropShadow' | 'raised' | 'depressed' | 'none';
 
 export default function SubtitlePreferences() {
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const { colors } = useTheme();
   const { data, updateSettings } = useApp();
   const s = data.settings;
@@ -101,7 +103,7 @@ export default function SubtitlePreferences() {
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => router.back()}
+          onPress={() => navigation.goBack()}
           borderRadius={22}
           style={styles.backButton}>
           <Ionicons name="arrow-back" size={28} color={colors.text} />
@@ -415,7 +417,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: spacing.lg,
   },
-  previewScene: { ...StyleSheet.absoluteFillObject },
+  previewScene: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   previewTopRow: {
     position: 'absolute',
     top: 12,

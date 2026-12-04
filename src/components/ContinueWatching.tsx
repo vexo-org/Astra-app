@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { HomeStackParamList } from '../lib/navigation/navigationRef';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TVFocusable } from './tv';
@@ -28,7 +30,7 @@ interface ContinueWatchingProps {
 
 export function ContinueWatching({ items }: ContinueWatchingProps) {
   const { colors, accent } = useTheme();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const { clearProgress, removeContinueWatching } = useApp();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const isSelectionMode = selectedIds.size > 0;
@@ -46,19 +48,16 @@ export function ContinueWatching({ items }: ContinueWatchingProps) {
 
   const openItem = useCallback((item: ContinueWatchingItem) => {
     if (item.provider && item.provider !== 'local') {
-      router.push({
-        pathname: '/details',
-        params: {
-          link: item.infoUrl || item.link,
-          provider: item.provider,
-          title: item.title,
-          poster: item.poster || item.image || '',
-        },
+      navigation.navigate('Info', {
+        link: item.infoUrl || item.link,
+        provider: item.provider,
+        title: item.title,
+        poster: item.poster || item.image || '',
       });
     } else {
-      router.push({ pathname: '/player', params: { id: item.link } });
+      (navigation as any).navigate('Player', { id: item.link });
     }
-  }, [router]);
+  }, [navigation]);
 
   const handlePress = useCallback((item: ContinueWatchingItem) => {
     if (isSelectionMode) {

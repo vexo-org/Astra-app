@@ -58,19 +58,3 @@ export type SettingsStackParamList = {
 
 export type AppScreenProps<T extends keyof RootStackParamList> =
   NativeStackScreenProps<RootStackParamList, T>;
-
-// Minimal expo-router-compatible singleton on top of the native navigation ref.
-// Lets non-hook modules (services, legacy `router` imports) navigate without a
-// hook. `push`/`replace` fall back to `navigate` (native-stack has no push).
-export const router = {
-  navigate: (screen: never, params?: any) =>
-    (navigationRef as any).navigate(screen, params),
-  push: (screen: never, params?: any) =>
-    (navigationRef as any).navigate(screen, params),
-  replace: (screen: never, params?: any) =>
-    (navigationRef as any).navigate(screen, params),
-  back: () => navigationRef.goBack(),
-  canGoBack: () => navigationRef.canGoBack(),
-  setParams: (params: any) =>
-    (navigationRef as any).setParams(params),
-};

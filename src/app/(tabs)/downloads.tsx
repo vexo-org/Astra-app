@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from '../../lib/navigation/navShim';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { DownloadsStackParamList } from '../../lib/navigation/navigationRef';
 import { useState } from 'react';
 import { FlatList, Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
@@ -25,7 +27,7 @@ const statusLabels: Record<DownloadStatus, string> = {
 export default function DownloadsScreen() {
   const { colors, accent } = useTheme();
   const { data, pauseDownload, resumeDownload, cancelDownload, retryDownload, removeDownload } = useApp();
-  const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<DownloadsStackParamList>>();
   const { width } = useWindowDimensions();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -164,7 +166,7 @@ export default function DownloadsScreen() {
         }}
         onPress={() => {
           if (selectionMode) toggleSelection(group.id);
-          else router.push({ pathname: '/downloaded-details', params: { groupId: group.id } });
+          else navigation.navigate('DownloadedDetails', { groupId: group.id });
         }}
         borderRadius={radii.lg}
         focusBorderColor={accent.color}>
@@ -284,7 +286,7 @@ export default function DownloadsScreen() {
                 <Text style={[M3_TYPE.bodyLarge, styles.emptyMsg, { color: colors.textMuted }]}>
                   Your downloaded library is empty
                 </Text>
-                <AppButton label="Explore Content" icon="compass-outline" onPress={() => router.push('/')} />
+                <AppButton label="Explore Content" icon="compass-outline" onPress={() => (navigation as any).navigate('TabStack', { screen: 'HomeStack' })} />
               </View>
             ) : undefined
           }
