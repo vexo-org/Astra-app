@@ -110,6 +110,10 @@ export class ProviderManager {
       : undefined;
   }
 
+  /** True when the provider exposes an `episodes` module (e.g. YouTube does not). */
+  supportsEpisodes = (providerValue: string): boolean =>
+    Boolean(this.getModule(providerValue, 'episodes'));
+
   private executeModule<T>(
     module: ProviderCode,
     providerValue: string,

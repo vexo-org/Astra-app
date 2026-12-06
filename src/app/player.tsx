@@ -475,14 +475,19 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const providerResumeRef = useRef(0);
   providerResumeRef.current = (() => {
     if (!isProviderMode) return 0;
-    const fromParam = Number(params.positionSeconds);
+    const hasPositionParam =
+      params.positionSeconds !== undefined &&
+      params.positionSeconds !== null &&
+      Number.isFinite(Number(params.positionSeconds));
+    const fromParam = hasPositionParam ? Number(params.positionSeconds) : undefined;
     const existing = continueWatchingId
       ? data.continueWatching.find((entry) => entry.id === continueWatchingId)
       : undefined;
-    const saved =
-      Number.isFinite(fromParam) && fromParam > 0
-        ? fromParam
-        : existing?.positionSeconds ?? 0;
+    // An explicit positionSeconds (including 0 = "start from beginning") always
+    // wins; only fall back to the stored Continue Watching entry when the caller
+    // did not provide one. This keeps the details "Play" button starting fresh
+    // while the "Resume" card still seeks to the saved position.
+    const saved = fromParam !== undefined ? fromParam : existing?.positionSeconds ?? 0;
     const dur = existing?.durationSeconds ?? player.duration ?? 0;
     if (!Number.isFinite(saved) || saved <= 5) return 0;
     if (isWatched(saved, dur)) return 0;
@@ -607,6 +612,11 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       }
 
       if (!params.sourceLink && !providerLink && streamType !== 'episode') {
+        return;
+      }
+
+      // Providers without an episodes module (e.g. YouTube) have no episode list.
+      if (!providerManager.supportsEpisodes(providerValue)) {
         return;
       }
 
@@ -1195,10 +1205,12 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
 
   const handleContentFitChange = useCallback(
     (fit: 'none' | 'cover' | 'stretch' | 'contain') => {
+      // Per-playback override only. The saved default (Settings → Player) is
+      // intentionally left untouched, matching Vega: changing Fit/Cover/Stretch
+      // in the player must not rewrite the default for the next playback.
       setContentFit(fit);
-      updateSettings({ playerContentFit: fit });
     },
-    [updateSettings],
+    [],
   );
 
   const handleToggleTimeRemaining = useCallback(() => {

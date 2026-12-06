@@ -81,6 +81,7 @@
     "start:tv": "cross-env EXPO_TV=1 expo start",
     "android:tv": "cross-env EXPO_TV=1 expo run:android",
     "build:sandbox": "node scripts/build-sandbox-runtime.mjs",
+    "postinstall": "patch-package",
     "lint": "expo lint",
     "test": "jest"
   },
