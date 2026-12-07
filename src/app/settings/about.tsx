@@ -201,8 +201,7 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
           title="Check for updates"
           description={checking ? 'Checking…' : 'Compare this build with the latest release'}
           icon="refresh"
-          value={false}
-          onValueChange={() => void checkForUpdate()}
+          onPress={checking ? undefined : () => void checkForUpdate()}
           divider={false}
         />
         {!!error && (
