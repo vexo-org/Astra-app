@@ -62,7 +62,7 @@ export async function checkForAppUpdate(params: {
   const apkAsset = found.assets?.find((a) => a.name?.toLowerCase().endsWith('.apk'));
   const githubAction = {
     label: 'Open GitHub release',
-    onPress: () => void Linking.openURL(found.html_url).catch(() => {}),
+    onPress: () => void Linking.openURL(found.html_url).catch(() => { }),
   };
   const inApp = isInAppUpdateSupported() && params.settings.autoDownloadUpdates && !!apkAsset;
   showAppDialog({
@@ -72,14 +72,14 @@ export async function checkForAppUpdate(params: {
     primary: '#FFB4A8', // primary color for AppDialog
     actions: inApp
       ? [
-          githubAction,
-          {
-            label: 'Download',
-            variant: 'primary',
-            dismissOnPress: false,
-            onPress: () => void Linking.openURL(apkAsset!.browser_download_url).catch(() => {}),
-          },
-        ]
+        githubAction,
+        {
+          label: 'Download',
+          variant: 'primary',
+          dismissOnPress: false,
+          onPress: () => void Linking.openURL(apkAsset!.browser_download_url).catch(() => { }),
+        },
+      ]
       : [{ label: 'Cancel' }, { ...githubAction, variant: 'primary' }],
   });
   return true;
@@ -201,7 +201,8 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
           title="Check for updates"
           description={checking ? 'Checking…' : 'Compare this build with the latest release'}
           icon="refresh"
-          onPress={checking ? undefined : () => void checkForUpdate()}
+          value={false}
+          onValueChange={() => void checkForUpdate()}
           divider={false}
         />
         {!!error && (
