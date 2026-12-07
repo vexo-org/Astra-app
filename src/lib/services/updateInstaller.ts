@@ -37,7 +37,7 @@ export async function requestUnknownAppSourcesPermission(): Promise<boolean> {
 export async function launchApkInstaller(filePath: string): Promise<void> {
   if (Platform.OS !== 'android') throw new Error('Install iOS updates through your signing service or TestFlight.');
   if (!native) throw new Error('In-app updates are not available on this build.');
-  
+
   await native.launchApkInstaller(filePath);
 }
 
@@ -45,8 +45,8 @@ export async function canInstallApk(): Promise<boolean> {
   return hasUnknownAppSourcesPermission();
 }
 
-export async function requestInstallPermission(): Promise<boolean> {
-  return requestUnknownAppSourcesPermission();
+export async function requestInstallPermission(): Promise<void> {
+  await requestUnknownAppSourcesPermission();
 }
 
 export function isInAppUpdateSupported(): boolean {

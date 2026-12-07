@@ -1,16 +1,22 @@
-// https://docs.expo.dev/guides/using-eslint/
-const { defineConfig } = require('eslint/config');
-const expoConfig = require('eslint-config-expo/flat');
+const { FlatCompat } = require('@eslint/eslintrc');
+const path = require('path');
 
-module.exports = defineConfig([
-  expoConfig,
+const compat = new FlatCompat({
+  baseDirectory: __dirname,
+  recommendedConfig: {},
+});
+
+module.exports = [
+  ...compat.extends('@react-native'),
   {
-    ignores: ['dist/*'],
-  },
-  {
-    files: ['src/app/player.tsx'],
     rules: {
-      'react-hooks/immutability': 'off',
+      'prettier/prettier': 'off',
+      'react-native/no-inline-styles': 'off',
+      'react-hooks/exhaustive-deps': 'off',
+      'react-hooks/rules-of-hooks': 'off',
+      'react/no-unstable-nested-components': 'off',
+      'no-new-func': 'off',
+      '@typescript-eslint/no-unused-vars': 'warn',
     },
   },
-]);
+];

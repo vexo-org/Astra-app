@@ -2190,7 +2190,13 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
         accentColor={accent.color}
         streams={streams}
         selectedStreamIndex={selectedStreamIndex}
-        onSelectStream={setSelectedStreamIndex}
+        onSelectStream={(index) => {
+          const newStream = streams[index];
+          if (newStream?.link) {
+            setProcessedStreamUrl(newStream.link);
+          }
+          setSelectedStreamIndex(index);
+        }}
         videoTracks={player.availableVideoTracks ?? []}
         selectedQualityHeight={player.maxResolution?.height ?? null}
         onSelectQuality={(track) => {

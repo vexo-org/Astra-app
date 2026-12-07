@@ -1,27 +1,27 @@
 import Constants from 'expo-constants';
-import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useState } from 'react';
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
-import AppDialog, { type AppDialogAction, type AppDialogVariant } from '../../components/AppDialog';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { selectUpdate, type AppRelease } from '../../lib/services/appUpdateReleases';
 import { clearLogs, isDetailedLoggingEnabled, setDetailedLogging, shareLogs } from '../../lib/services/appLog';
 import {
-  canInstallApk,
+  checkForOtaUpdate,
+  downloadAndApplyOta,
+  formatOtaProvenance,
+  getInstalledOtaMetadata,
+  openOtaOnGitHub,
+  type OtaCheckResult,
+} from '../../lib/services/otaUpdateService';
+import {
   isInAppUpdateSupported,
-  launchApkInstaller,
-  requestInstallPermission,
 } from '../../lib/services/updateInstaller';
-import { notificationService } from '../../lib/services/Notification';
-import { settingsStorage } from '../../lib/storage/ProvidersStorage';
-
 import { showAppDialog } from '../../lib/zustand/appDialogStore';
 
 const REPO = 'vexo-org/Astra-app';
@@ -86,191 +86,26 @@ export async function checkForAppUpdate(params: {
   return true;
 }
 
-interface DialogState {
-  title: string;
-  message: string;
-  messageFormat?: 'plain' | 'markdown';
-  progress?: number | null;
-  variant?: AppDialogVariant;
-  actions: AppDialogAction[];
-  onDismiss?: () => void;
-}
-
 export default function AboutSettings() {
   const { colors } = useTheme();
-  const navigation = useNavigation<any>();
   const { data, updateSettings } = useApp();
   const settings = data.settings;
   const version = Constants.expoConfig?.version ?? '1.0.0';
 
   const [checking, setChecking] = useState(false);
-  const [dialog, setDialog] = useState<DialogState | null>(null);
   const [error, setError] = useState('');
   const [channelOpen, setChannelOpen] = useState(false);
   const [detailed, setDetailed] = useState(isDetailedLoggingEnabled());
   const [exporting, setExporting] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [otaLoading, setOtaLoading] = useState(false);
+  const [otaResult, setOtaResult] = useState<OtaCheckResult | null>(null);
+  const installedOta = getInstalledOtaMetadata();
 
-  const downloadUpdate = useCallback(async (url: string, name: string) => {
-    let cancelled = false;
-    let job: FileSystem.DownloadResumable | undefined;
-    let notificationsAllowed = false;
-    let lastNotificationAt = 0;
-    let progressNotifications: Promise<void> = Promise.resolve();
-
-    const updateId = `update-${Date.now()}`;
-    const filePath = `${FileSystem.cacheDirectory}${updateId}-${name}`;
-
-    const deletePartial = async () => {
-      try {
-        if (await FileSystem.getInfoAsync(filePath)) {
-          await FileSystem.deleteAsync(filePath, { idempotent: true });
-        }
-      } catch {}
-    };
-
-    const doInstall = async (allowed: boolean) => {
-      setDialog({
-        title: 'Update downloaded',
-        message: allowed ? 'Opening installer…' : 'Opening Android settings…',
-        actions: [{ label: 'Close' }],
-      });
-      try {
-        const hasPermission = await canInstallApk();
-        if (hasPermission) {
-          await launchApkInstaller(filePath);
-          showInstall(true);
-        } else {
-          // If we had permission before but lost it, or never had it
-          const granted = await requestInstallPermission();
-          showInstall(granted);
-        }
-      } catch {
-        showInstall(
-          allowed,
-          allowed ? 'Could not open the installer. Try again.' : 'Could not open Android settings. Try again.',
-        );
-      }
-    };
-
-    const showInstall = (allowed: boolean, err?: string) => {
-      setDialog({
-        title: 'Update downloaded',
-        message:
-          err ??
-          (allowed
-            ? 'The update is ready to install.'
-            : 'Allow Astra to install unknown apps in Android settings, then return here to install the update.'),
-        actions: [
-          { label: 'Close' },
-          {
-            label: allowed ? 'Install' : 'Allow permission',
-            variant: 'primary',
-            dismissOnPress: false,
-            onPress: () => void doInstall(allowed),
-          },
-        ],
-      });
-    };
-
-    const showProgress = (written: number, total: number) => {
-      if (cancelled) return;
-      const progress = total > 0 ? Math.min(written / total, 1) : null;
-      const message =
-        progress === null
-          ? written > 0
-            ? `${(written / 1048576).toFixed(1)} MB downloaded`
-            : 'Preparing download…'
-          : `${Math.floor(progress * 100)}% downloaded`;
-      setDialog({
-        title: 'Downloading update',
-        message,
-        progress,
-        actions: [{ label: 'Cancel' }],
-        onDismiss: () => {
-          cancelled = true;
-          try {
-            job?.pauseAsync();
-          } catch {}
-        },
-      });
-
-      const now = Date.now();
-      if (!notificationsAllowed || now - lastNotificationAt < 1000) return;
-      lastNotificationAt = now;
-      progressNotifications = progressNotifications
-        .then(() =>
-          notificationService.displayUpdateNotification({
-            id: updateId,
-            title: 'Downloading update',
-            body: message,
-            onlyAlertOnce: true,
-            progress: {
-              current: Math.floor((progress ?? 0) * 100),
-              max: 100,
-              indeterminate: progress === null,
-            },
-          }),
-        )
-        .catch(() => {});
-    };
-
-    showProgress(0, 0);
-    try {
-      notificationsAllowed = await notificationService.requestPermission().catch(() => false);
-      if (cancelled) return;
-      showProgress(0, 0);
-      job = FileSystem.createDownloadResumable(url, filePath, {}, (p) =>
-        showProgress(p.totalBytesWritten, p.totalBytesExpectedToWrite),
-      );
-      const res = await job.downloadAsync();
-      if (!res || res.status !== 200) {
-        throw new Error(`Incomplete APK download (HTTP ${res?.status ?? 'error'})`);
-      }
-      if (cancelled) {
-        await deletePartial();
-        return;
-      }
-    } catch {
-      await deletePartial();
-      if (!cancelled) {
-        setDialog({
-          title: 'Update download failed',
-          message: 'Check your connection and try again.',
-          variant: 'error',
-          actions: [
-            { label: 'Close' },
-            {
-              label: 'Retry',
-              variant: 'primary',
-              dismissOnPress: false,
-              onPress: () => void downloadUpdate(url, name),
-            },
-          ],
-        });
-      }
-      return;
-    } finally {
-      if (notificationsAllowed && lastNotificationAt > 0) {
-        void progressNotifications
-          .then(() => notificationService.cancelNotification(updateId))
-          .catch(() => {});
-      }
-    }
-
-    if (notificationsAllowed) {
-      void notificationService
-        .displayUpdateNotification({
-          id: 'downloadComplete',
-          title: 'Update downloaded',
-          body: 'Tap to install',
-          data: { filePath, action: 'install' },
-        })
-        .catch(() => {});
-    }
-
-    const allowed = await canInstallApk().catch(() => false);
-    showInstall(allowed);
+  const handleOtaCheck = useCallback(async () => {
+    setOtaLoading(true);
+    const result = await checkForOtaUpdate({ manual: true, setLoading: setOtaLoading });
+    setOtaResult(result);
   }, []);
 
   const checkForUpdate = useCallback(async () => {
@@ -278,53 +113,22 @@ export default function AboutSettings() {
     setChecking(true);
     setError('');
     try {
-      const beta = settings.updateChannel === 'beta';
-      const endpoint = beta ? 'releases?per_page=100' : 'releases/latest';
-      const res = await fetch(`https://api.github.com/repos/${REPO}/${endpoint}`);
-      if (res.status === 403 || res.status === 429) {
-        setError('GitHub API rate limit exceeded. Please wait a few minutes.');
-        return;
-      }
-      if (!res.ok) {
-        setError(`Update check failed (${res.status}).`);
-        return;
-      }
-      const json = await res.json();
-      const releases: AppRelease[] = beta ? json : [json];
-      const found = selectUpdate(releases, version, beta);
+      const found = await checkForAppUpdate({
+        version,
+        settings: {
+          updateChannel: settings.updateChannel,
+          autoDownloadUpdates: settings.autoDownloadUpdates,
+        },
+      });
       if (!found) {
         setError('App is up to date');
-        return;
       }
-      const withV = (v: string) => (v.startsWith('v') ? v : `v${v}`);
-      const apkAsset = found.assets?.find((a) => a.name?.toLowerCase().endsWith('.apk'));
-      const githubAction: AppDialogAction = {
-        label: 'Open GitHub release',
-        onPress: () => void Linking.openURL(found.html_url).catch(() => {}),
-      };
-      const inApp = isInAppUpdateSupported() && settings.autoDownloadUpdates && !!apkAsset;
-      setDialog({
-        title: `Update ${withV(version)} -> ${withV(found.tag_name)}`,
-        message: found.body ?? found.name ?? 'No release notes.',
-        messageFormat: 'markdown',
-        actions: inApp
-          ? [
-              githubAction,
-              {
-                label: 'Download',
-                variant: 'primary',
-                dismissOnPress: false,
-                onPress: () => void downloadUpdate(apkAsset!.browser_download_url, apkAsset!.name ?? 'update.apk'),
-              },
-            ]
-          : [{ label: 'Cancel' }, { ...githubAction, variant: 'primary' }],
-      });
     } catch (e) {
       setError('Failed to check for update');
     } finally {
       setChecking(false);
     }
-  }, [checking, settings.updateChannel, settings.autoDownloadUpdates, version, downloadUpdate]);
+  }, [checking, settings.updateChannel, settings.autoDownloadUpdates, version]);
 
   const handleExportLogs = async () => {
     setExporting(true);
@@ -351,28 +155,6 @@ export default function AboutSettings() {
 
   return (
     <AppScreen>
-      {/* Header (Vega style) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-        <TVFocusable
-          accessibilityLabel="Go back"
-          accessibilityRole="button"
-          onPress={() => navigation.goBack()}
-          borderRadius={22}
-          style={{
-            alignItems: 'center',
-            height: 44,
-            justifyContent: 'center',
-            marginRight: 10,
-            width: 44,
-          }}>
-          <Ionicons name="arrow-back" size={28} color={colors.text} />
-        </TVFocusable>
-        <Text style={[M3_TYPE.headlineLargeEmphasized, { color: colors.text }]}>About & updates</Text>
-      </View>
-      <Text style={[M3_TYPE.bodyLarge, { color: colors.textMuted, marginBottom: spacing.lg }]}>
-        App information and updates
-      </Text>
-
       <SettingsGroup title="App">
         <SettingRow title="Version" description={`ASTRA ${version}`} icon="information-outline" divider />
         <SettingRow
@@ -399,7 +181,8 @@ export default function AboutSettings() {
           title="Check for updates"
           description={checking ? 'Checking…' : 'Compare this build with the latest release'}
           icon="refresh"
-          onPress={checking ? undefined : () => void checkForUpdate()}
+          value={false}
+          onValueChange={() => void checkForUpdate()}
           divider={false}
         />
         {!!error && (
@@ -407,6 +190,42 @@ export default function AboutSettings() {
             <Text style={[M3_TYPE.bodyMedium, { color: colors.textMuted }]}>{error}</Text>
           </View>
         )}
+      </SettingsGroup>
+
+      <SettingsGroup title="OTA updates">
+        <SettingRow
+          title="OTA updates"
+          description="Check for verified JS & UI updates from GitHub Releases on startup"
+          icon="cloud-download-outline"
+          value={settings.otaUpdates}
+          onValueChange={(value) => updateSettings({ otaUpdates: value })}
+        />
+        <SettingRow
+          title="Check for OTA update"
+          description={otaLoading ? 'Checking…' : 'Fetch and verify the latest signed OTA manifest from GitHub'}
+          icon="cloud-download-outline"
+          value={false}
+          onValueChange={() => void handleOtaCheck()}
+          divider={false}
+        />
+        <SettingRow
+          title="Current bundle"
+          description={
+            installedOta
+              ? `OTA ${installedOta.shortSha || 'verified'} · Verified from GitHub`
+              : `Built-in (v${version})`
+          }
+          icon="shield-checkmark-outline"
+          value={false}
+          onValueChange={() =>
+            setOtaResult(
+              installedOta
+                ? { status: 'available', ota: installedOta }
+                : { status: 'unavailable', reason: 'Running the built-in bundle' },
+            )
+          }
+          divider={false}
+        />
       </SettingsGroup>
 
       <SettingsGroup title="Troubleshooting">
@@ -424,13 +243,15 @@ export default function AboutSettings() {
           title="Export logs"
           description="Share recent app logs with the developer. Links and sign-in data are removed."
           icon="share-outline"
-          onPress={exporting || clearing ? undefined : () => void handleExportLogs()}
+          value={false}
+          onValueChange={() => void handleExportLogs()}
         />
         <SettingRow
           title="Clear logs"
           description="Clear old logs before reproducing a problem."
           icon="trash-outline"
-          onPress={exporting || clearing ? undefined : () => void handleClearLogs()}
+          value={false}
+          onValueChange={() => void handleClearLogs()}
           divider={false}
         />
         {exporting || clearing ? (
@@ -440,6 +261,15 @@ export default function AboutSettings() {
             </Text>
           </View>
         ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title="About">
+        <View style={styles.block}>
+          <Text style={[M3_TYPE.bodyMedium, { color: colors.textMuted, lineHeight: 19 }]}>
+            ASTRA is an independent implementation. It does not include or redistribute third-party provider modules. Use
+            only media you own or have permission to access.
+          </Text>
+        </View>
       </SettingsGroup>
 
       {/* Update channel chooser */}
@@ -471,22 +301,56 @@ export default function AboutSettings() {
         </Pressable>
       </Modal>
 
-      {/* Update / download dialog (Vega style) */}
-      <AppDialog
-        visible={!!dialog}
-        title={dialog?.title ?? ''}
-        message={dialog?.message ?? ''}
-        messageFormat={dialog?.messageFormat}
-        progress={dialog?.progress}
-        variant={dialog?.variant}
-        primary={colors.primary}
-        actions={dialog?.actions}
-        onDismiss={() => {
-          const current = dialog;
-          setDialog(null);
-          current?.onDismiss?.();
-        }}
-      />
+      {/* OTA result */}
+      <Modal visible={!!otaResult} transparent animationType="fade" onRequestClose={() => setOtaResult(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setOtaResult(null)}>
+          <Pressable style={[styles.sheet, { backgroundColor: colors.surfaceAlt }]} onPress={(e) => e.stopPropagation()}>
+            <Text style={[M3_TYPE.titleLarge, { color: colors.text, marginBottom: spacing.md }]}>
+              {otaResult?.status === 'available'
+                ? installedOta
+                  ? `Installed OTA (${installedOta.shortSha || 'verified'})`
+                  : 'OTA update available'
+                : otaResult?.status === 'up-to-date'
+                  ? 'App is up to date'
+                  : 'OTA updates'}
+            </Text>
+            <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: spacing.xs }}>
+              <Text style={[M3_TYPE.bodyMedium, { color: colors.textMuted, lineHeight: 19 }]}>
+                {otaResult?.status === 'available'
+                  ? formatOtaProvenance(otaResult.ota) || 'A new version is ready to install.'
+                  : otaResult?.status === 'up-to-date'
+                    ? 'You are running the latest OTA bundle.'
+                    : otaResult?.status === 'unavailable'
+                      ? otaResult.reason
+                      : ''}
+              </Text>
+            </ScrollView>
+            {otaResult?.status === 'available' && !installedOta ? (
+              <View style={styles.actions}>
+                <TVFocusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open on GitHub"
+                  onPress={() => openOtaOnGitHub(otaResult.ota)}
+                  borderRadius={12}
+                  style={[styles.action, { borderColor: colors.border }]}>
+                  <Text style={[M3_TYPE.bodyLarge, { color: colors.text }]}>Open on GitHub</Text>
+                </TVFocusable>
+                <TVFocusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Update"
+                  onPress={() => {
+                    setOtaResult(null);
+                    void downloadAndApplyOta();
+                  }}
+                  borderRadius={12}
+                  style={[styles.action, styles.primaryAction, { backgroundColor: colors.primary }]}>
+                  <Text style={[M3_TYPE.bodyLarge, { color: colors.onPrimary }]}>Update</Text>
+                </TVFocusable>
+              </View>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </AppScreen>
   );
 }
@@ -496,4 +360,15 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', paddingHorizontal: spacing.xl },
   sheet: { borderRadius: radii.lg, padding: spacing.xl },
   option: { minHeight: 56, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
+  action: {
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  primaryAction: { borderWidth: 0 },
 });

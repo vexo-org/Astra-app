@@ -92,7 +92,6 @@ export const validateDownloadLocationAccess = async (location?: DownloadLocation
     if (Platform.OS === 'android' && (!Platform.isTV || location.path !== getTVDefaultDownloadLocation().path)) return false;
     try { await FileSystem.makeDirectoryAsync(location.path, { intermediates: true }); } catch {}
     return true;
-    return true;
   } catch (error) {
     console.log('Download location is unavailable:', error);
     return false;

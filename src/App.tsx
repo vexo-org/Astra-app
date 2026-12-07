@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -226,6 +226,8 @@ function RootShell() {
     setVideoIntentsEnabled(data.settings.openVideosFromOtherApps).catch(() => {});
   }, [data.settings.openVideosFromOtherApps]);
 
+  const [updateCheckDone, setUpdateCheckDone] = useState(false);
+
   useEffect(() => {
     if (!ready) return;
     const unsubscribe = subscribeVideoIntent(openVideoIntent);
@@ -249,7 +251,8 @@ function RootShell() {
     loadVerificationWindowPolicy().catch(() => {});
 
     // Vega parity: auto-check for updates on app startup (non-Play Store builds only)
-    if (Platform.OS === 'android' && !isPlayStoreBuild()) {
+    // Only run once per app session
+    if (Platform.OS === 'android' && !isPlayStoreBuild() && !updateCheckDone) {
       scheduleWhenIdle(async () => {
         try {
           console.log('[App] Auto update check: starting...');
@@ -271,12 +274,13 @@ function RootShell() {
             },
           });
           console.log('[App] Auto update check: completed');
+          setUpdateCheckDone(true);
         } catch (e) {
           console.warn('[App] Auto update check failed:', e);
         }
       }, 1500);
     }
-  }, [ready]);
+  }, [ready, updateCheckDone]);
 
   if (!fontsLoaded || !ready) {
     return <View style={[styles.loading, { backgroundColor: colors.background }]} />;
