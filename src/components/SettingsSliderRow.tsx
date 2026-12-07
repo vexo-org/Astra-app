@@ -1,4 +1,5 @@
 import Slider from '@react-native-community/slider';
+import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/AppContext';
 import { M3_TYPE, spacing } from '../theme';
@@ -6,6 +7,7 @@ import { M3_TYPE, spacing } from '../theme';
 interface SettingsSliderRowProps {
   title: string;
   description?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
   value: number;
   min: number;
   max: number;
@@ -20,6 +22,7 @@ interface SettingsSliderRowProps {
 export function SettingsSliderRow({
   title,
   description,
+  icon,
   value,
   min,
   max,
@@ -38,6 +41,9 @@ export function SettingsSliderRow({
   return (
     <View style={[styles.row, divider && styles.divider, { borderBottomColor: colors.border }]}>
       <View style={styles.header}>
+        {icon ? (
+          <Ionicons name={icon} size={20} color={colors.textMuted} style={styles.icon} />
+        ) : null}
         <View style={styles.textWrap}>
           <Text style={[M3_TYPE.bodyLarge, { color: colors.text }]}>{title}</Text>
           {description ? (
@@ -81,6 +87,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   textWrap: { flex: 1, marginRight: spacing.sm },
+  icon: { marginRight: spacing.sm },
   chip: {
     borderRadius: 999,
     paddingHorizontal: 10,

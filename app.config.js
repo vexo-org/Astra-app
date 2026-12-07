@@ -91,6 +91,14 @@ module.exports = () => {
       experiments: {
         typedRoutes: true,
       },
+      runtimeVersion: {
+        policy: 'appVersion',
+      },
+      updates: {
+        // Set OTA_UPDATE_URL to your EAS Update endpoint to enable OTA.
+        url: process.env.OTA_UPDATE_URL,
+        fallbackToCacheTimeout: 0,
+      },
       extra: {
         isTV: IS_TV,
       },

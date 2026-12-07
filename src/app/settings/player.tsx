@@ -11,6 +11,8 @@ import { OptionChipRow } from '../../components/OptionChipRow';
 import { SettingsSliderRow } from '../../components/SettingsSliderRow';
 import { DropdownField } from '../../components/DropdownField';
 import { TVFocusable } from '../../components/tv';
+import { ExternalAppPreference } from '../../components/ExternalAppPreference';
+import { syncParallelStreaming } from '../../lib/parallelStreaming';
 import { supportsVideoIntents } from '../../lib/services/videoIntent';
 import { M3_TYPE, spacing } from '../../theme';
 
@@ -113,6 +115,12 @@ export default function PlayerSettings() {
             />
           </View>
         </View>
+        <SettingRow
+          title="Auto-rotate"
+          description="Rotate the player when you turn your device"
+          value={settings.playerAutoRotate}
+          onValueChange={(value) => updateSettings({ playerAutoRotate: value })}
+        />
         <SettingsSliderRow
           title="Playback speed"
           value={settings.defaultPlaybackSpeed}
@@ -167,10 +175,11 @@ export default function PlayerSettings() {
         ) : null}
         <SettingRow
           title="External player"
-          description="Open streams in your preferred video app."
+          description="Open streams in your preferred video app"
           value={settings.useExternalPlayer}
           onValueChange={(value) => updateSettings({ useExternalPlayer: value })}
         />
+        <ExternalAppPreference kind="player" />
         <SettingRow
           title="Notification media controls"
           value={settings.showMediaControls}
@@ -220,8 +229,8 @@ export default function PlayerSettings() {
           title="Download full torrent"
           description={
             settings.torrentFullDownload
-              ? 'Keep downloading the whole video while it plays.'
-              : 'Download only about 1 minute ahead of playback.'
+              ? 'Keep downloading the whole video while it plays'
+              : 'Download only about 1 minute ahead of playback'
           }
           value={settings.torrentFullDownload}
           onValueChange={(value) => updateSettings({ torrentFullDownload: value })}
@@ -233,6 +242,7 @@ export default function PlayerSettings() {
         <SettingsSliderRow
           title="Forward buffer"
           description="Memory for video loaded ahead of playback."
+          icon="play-forward"
           value={settings.forwardBufferMB ?? 64}
           min={16}
           max={256}
@@ -244,6 +254,7 @@ export default function PlayerSettings() {
         <SettingsSliderRow
           title="Back buffer"
           description="Memory for already-played video, for instant rewind."
+          icon="play-back"
           value={settings.backBufferMB ?? 0}
           min={0}
           max={128}
@@ -251,6 +262,16 @@ export default function PlayerSettings() {
           valueDisplay={(settings.backBufferMB ?? 0) === 0 ? 'Off' : `${settings.backBufferMB} MB`}
           widestValue="128 MB"
           onValueChange={(value) => updateSettings({ backBufferMB: value })}
+          divider={false}
+        />
+        <SettingRow
+          title="Faster playback on slow servers"
+          description="When one connection is slower than 1.5 MB/s, loads the next part of the video over up to 4 connections. Direct video links only, not HLS"
+          value={settings.parallelStreaming}
+          onValueChange={(value) => {
+            updateSettings({ parallelStreaming: value });
+            syncParallelStreaming(value);
+          }}
           divider={false}
         />
       </SettingsGroup>

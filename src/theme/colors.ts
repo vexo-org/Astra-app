@@ -7,10 +7,12 @@ export interface MaterialColors {
   primary: string;
   onPrimary: string;
   error: string;
+  onError: string;
   outline: string;
   outlineVariant: string;
   surfaceContainer: string;
   surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
   surfaceContainerLow: string;
   [key: string]: string;
 }

@@ -4,6 +4,8 @@ import type { AppSettings, PersistedAppData } from '../types';
 
 const STORAGE_KEY = 'astra.app-data.v1';
 const MIGRATION_ANTIDPI_KEY = 'astra.antidpi.default.v1';
+const MIGRATION_TORRENT_FULL_KEY = 'astra.torrentFull.default.v1';
+const MIGRATION_AUTOPLAY_NEXT_KEY = 'astra.autoplayNext.default.v1';
 
 export const defaultSettings: AppSettings = {
   themeMode: 'dark',
@@ -11,7 +13,7 @@ export const defaultSettings: AppSettings = {
   accentSource: 'custom',
   dynamicInfoAccent: true,
   launcherIcon: 'white',
-  autoplayNext: false,
+  autoplayNext: true,
   backgroundPlayback: false,
   pictureInPicture: false,
   downloadConcurrency: 2,
@@ -50,7 +52,13 @@ export const defaultSettings: AppSettings = {
   byeDpiArgs: '',
   openVideosFromOtherApps: true,
   useExternalPlayer: false,
-  torrentFullDownload: false,
+  playerAutoRotate: false,
+  parallelStreaming: false,
+  torrentFullDownload: true,
+  autoDownloadUpdates: false,
+  autoCheckUpdates: true,
+  updateChannel: 'stable',
+  otaUpdates: false,
   ambientSpread: 1,
   ambientResponseMs: 100,
   hideSeekButtons: false,
@@ -101,6 +109,28 @@ export async function loadAppData(): Promise<PersistedAppData> {
       }
     } catch (error) {
       console.warn('[ASTRA] AntiDPI migration failed', error);
+    }
+    try {
+      // Vega parity: "Download full torrent" is ON by default. Force it on once
+      // for installs that persisted the old default (false) before this change.
+      const torrentMigrated = mainStorage.getString(MIGRATION_TORRENT_FULL_KEY);
+      if (!torrentMigrated) {
+        merged.settings = { ...merged.settings, torrentFullDownload: true };
+        mainStorage.setString(MIGRATION_TORRENT_FULL_KEY, '1');
+      }
+    } catch (error) {
+      console.warn('[ASTRA] Torrent full-download migration failed', error);
+    }
+    try {
+      // Vega parity: "Autoplay next episode" is ON by default. Force it on once
+      // for installs that persisted the old default (false) before this change.
+      const autoplayMigrated = mainStorage.getString(MIGRATION_AUTOPLAY_NEXT_KEY);
+      if (!autoplayMigrated) {
+        merged.settings = { ...merged.settings, autoplayNext: true };
+        mainStorage.setString(MIGRATION_AUTOPLAY_NEXT_KEY, '1');
+      }
+    } catch (error) {
+      console.warn('[ASTRA] Autoplay-next migration failed', error);
     }
     return merged;
   } catch (error) {

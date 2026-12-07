@@ -268,7 +268,7 @@ const MobileFocusable = React.forwardRef<View, TVFocusableProps>(
         activeOpacity={0.7}
         testID={props.testID}
         accessibilityLabel={props.accessibilityLabel}
-        accessibilityRole={props.accessibilityRole}
+        accessibilityRole={props.accessibilityRole as any}
         accessibilityState={props.accessibilityState}>
         {typeof props.children === 'function'
           ? props.children({ focused: false })

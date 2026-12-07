@@ -7,20 +7,29 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { enableFreeze, enableScreens } from 'react-native-screens';
+import Orientation from 'react-native-orientation-locker';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_700Bold } from '@expo-google-fonts/inter';
 import { AppProvider, useApp, useTheme } from './context/AppContext';
 import { ProviderLibraryProvider } from './context/ProviderLibraryContext';
 import { ProviderSandboxHost } from './components/ProviderSandboxHost';
 import { WafWebViewDialog } from './components/WafWebViewDialog';
+import AppDialogHost from './components/AppDialogHost';
 import VerificationConsentDialog from './components/VerificationConsentDialog';
+import { showAppDialog } from './lib/zustand/appDialogStore';
 import { loadVerificationWindowPolicy } from './lib/services/verificationConsentStore';
 import { BottomNav } from './components/BottomNav';
 import { isTV } from './lib/tv/constants';
 import { syncByeDpiSettings } from './lib/services/byeDpiService';
+import { syncParallelStreaming } from './lib/parallelStreaming';
+import { installAppLog } from './lib/services/appLog';
 import { updateProvidersService } from './lib/services/UpdateProviders';
 import { notificationService } from './lib/services/Notification';
 import { navigationWorkListeners, scheduleWhenIdle } from './lib/performance/idleWork';
 import { navigationRef } from './lib/navigation/navigationRef';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { isPlayStoreBuild } from './lib/appBuildConfig';
+import { STORAGE_KEY, loadAppData } from './services/storage';
 import {
   getInitialVideoIntent,
   subscribeVideoIntent,
@@ -52,7 +61,7 @@ import LocalContent from './app/local-content';
 import Providers from './app/providers';
 import Player from './app/player';
 import WebviewScreen from './app/webview';
-import SettingsAbout from './app/settings/about';
+import SettingsAbout, { checkForAppUpdate } from './app/settings/about';
 import SettingsAppearance from './app/settings/appearance';
 import SettingsData from './app/settings/data';
 import SettingsPlayer from './app/settings/player';
@@ -152,7 +161,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen name="PlayerControlSettings" component={SettingsControl} />
       <SettingsStack.Screen name="Preferences" component={SettingsPreferences} />
       <SettingsStack.Screen name="DataManagement" component={SettingsData} />
-      <SettingsStack.Screen name="About" component={SettingsAbout} />
+      <SettingsStack.Screen name="About" component={SettingsAbout} options={{ headerShown: false }} />
     </SettingsStack.Navigator>
   );
 }
@@ -198,6 +207,17 @@ function RootShell() {
   const { isDark, colors } = useTheme();
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_700Bold });
 
+  // Vega parity: the app stays portrait everywhere except the player, which
+  // opts into auto-rotate/landscape while mounted and restores portrait on exit.
+  useEffect(() => {
+    Orientation.lockToPortrait();
+  }, []);
+
+  // Apply the saved "Faster playback on slow servers" flag to the native player.
+  useEffect(() => {
+    syncParallelStreaming(data.settings.parallelStreaming);
+  }, [data.settings.parallelStreaming]);
+
   // Vega parity: register for videos opened from other apps and honour the
   // "Open videos from other apps" setting (toggles the manifest alias).
   useEffect(() => {
@@ -227,6 +247,35 @@ function RootShell() {
     // Ensure notification permission so update notifications can be shown.
     notificationService.requestPermission().catch(() => {});
     loadVerificationWindowPolicy().catch(() => {});
+
+    // Vega parity: auto-check for updates on app startup (non-Play Store builds only)
+    if (Platform.OS === 'android' && !isPlayStoreBuild()) {
+      scheduleWhenIdle(async () => {
+        try {
+          console.log('[App] Auto update check: starting...');
+          const settings = (await loadAppData()).settings;
+          console.log('[App] Auto update check: settings loaded:', { autoCheckUpdates: settings.autoCheckUpdates, updateChannel: settings.updateChannel, autoDownloadUpdates: settings.autoDownloadUpdates });
+          if (!settings.autoCheckUpdates) {
+            console.log('[App] Auto update check: disabled in settings');
+            return;
+          }
+          
+          const version = Constants.expoConfig?.version ?? '1.0.0';
+          console.log('[App] Auto update check: checking for updates, version:', version);
+          
+          await checkForAppUpdate({
+            version,
+            settings: {
+              updateChannel: settings.updateChannel,
+              autoDownloadUpdates: settings.autoDownloadUpdates,
+            },
+          });
+          console.log('[App] Auto update check: completed');
+        } catch (e) {
+          console.warn('[App] Auto update check failed:', e);
+        }
+      }, 1500);
+    }
   }, [ready]);
 
   if (!fontsLoaded || !ready) {
@@ -239,6 +288,7 @@ function RootShell() {
       <ProviderSandboxHost />
       <WafWebViewDialog />
       <VerificationConsentDialog />
+      <AppDialogHost />
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator screenListeners={navigationWorkListeners} screenOptions={stackScreenOptions}>
           <Stack.Screen name="TabStack" component={TabStack} />

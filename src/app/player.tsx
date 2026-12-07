@@ -19,7 +19,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../lib/navigation/navigationRef';
 import type { AppScreenProps } from '../lib/navigation/navigationRef';
-import * as ScreenOrientation from 'expo-screen-orientation';
+import Orientation from 'react-native-orientation-locker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
@@ -1014,7 +1014,13 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   }, [episodesSidebarVisible, sidebarSlideAnim]);
 
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => { });
+    // Vega parity ("Auto-rotate"): when enabled, let the device rotate the player
+    // freely; otherwise lock to landscape as before.
+    if (data.settings.playerAutoRotate) {
+      Orientation.unlockAllOrientations();
+    } else {
+      Orientation.lockToLandscape();
+    }
     void KeepAwake.activateKeepAwakeAsync().catch(() => { });
     if (Platform.OS === 'android') {
       StatusBar.setHidden(true, 'slide');
@@ -1023,7 +1029,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     }
     return () => {
       saveProgress(player.currentTime, player.duration);
-      ScreenOrientation.unlockAsync().catch(() => { });
+      Orientation.lockToPortrait();
       KeepAwake.deactivateKeepAwake().catch(() => { });
       if (Platform.OS === 'android') {
         StatusBar.setHidden(false, 'slide');

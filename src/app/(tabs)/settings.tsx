@@ -34,7 +34,7 @@ export default function SettingsScreen() {
       { title: 'Player settings', icon: 'play-circle-outline', onPress: () => navigation.navigate('PlayerSettings') },
       { title: 'Preferences', icon: 'options-outline', onPress: () => navigation.navigate('Preferences') },
       { title: 'Data management', description: 'Backups, custom sources, and sync', icon: 'server-outline', onPress: () => navigation.navigate('DataManagement') },
-      { title: 'About ASTRA', icon: 'information-circle-outline', onPress: () => navigation.navigate('About') },
+      { title: 'About & Updates', icon: 'information-circle-outline', onPress: () => navigation.navigate('About') },
     ],
     [navigation],
   );
@@ -163,7 +163,7 @@ export default function SettingsScreen() {
           </SettingsGroup>
 
           <SettingsGroup title="About">
-            <SettingRow title="About ASTRA" icon="information-circle-outline" onPress={() => navigation.navigate('About')} divider={false} />
+            <SettingRow title="About & Updates" icon="information-circle-outline" onPress={() => navigation.navigate('About')} divider={false} />
           </SettingsGroup>
         </>
       )}

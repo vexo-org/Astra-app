@@ -171,7 +171,13 @@ export interface AppSettings {
   byeDpiArgs: string;
   openVideosFromOtherApps: boolean;
   useExternalPlayer: boolean;
+  playerAutoRotate: boolean;
+  parallelStreaming: boolean;
   torrentFullDownload: boolean;
+  autoDownloadUpdates: boolean;
+  autoCheckUpdates: boolean;
+  updateChannel: 'stable' | 'beta';
+  otaUpdates: boolean;
   ambientSpread: number;
   ambientResponseMs: number;
   hideSeekButtons: boolean;
