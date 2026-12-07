@@ -1,6 +1,6 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import React from 'react';
-import {ActivityIndicator, Modal, ScrollView, Text as ReactNativeText, View} from 'react-native';
+import {ActivityIndicator, Modal, Pressable, ScrollView, Text as ReactNativeText, View} from 'react-native';
 import Markdown, {MarkdownIt} from 'react-native-markdown-display';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {TVFocusable} from './tv/TVFocusable';
@@ -143,14 +143,15 @@ const AppDialog = ({
       transparent
       animationType="fade"
       onRequestClose={handleDismiss}>
-      <View
-        style={{
-          alignItems: 'center',
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
-          flex: 1,
-          justifyContent: 'center',
-          padding: 32,
-        }}>
+      <Pressable onPress={handleDismiss} style={{flex: 1}}>
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            flex: 1,
+            justifyContent: 'center',
+            padding: 32,
+          }}>
         <View
           style={{
             backgroundColor: colors.surfaceContainerHigh,
@@ -283,6 +284,7 @@ const AppDialog = ({
         </View>
         </View>
       </View>
+      </Pressable>
     </Modal>
   );
 };

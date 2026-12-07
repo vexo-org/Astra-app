@@ -1,7 +1,6 @@
 import Constants from 'expo-constants';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, findNodeHandle } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View, Modal } from 'react-native';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { SettingsGroup } from '../../components/SettingsGroup';
@@ -86,7 +85,7 @@ export async function checkForAppUpdate(params: {
   return true;
 }
 
-export default function AboutSettings() {
+export default function AboutSettings({ navigation }: { navigation: any }) {
   const { colors } = useTheme();
   const { data, updateSettings } = useApp();
   const settings = data.settings;
@@ -155,6 +154,27 @@ export default function AboutSettings() {
 
   return (
     <AppScreen>
+      <View style={styles.headerBlock}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+          <Pressable
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+            onPress={() => navigation.back()}
+            style={{
+              alignItems: 'center',
+              borderRadius: 22,
+              height: 44,
+              justifyContent: 'center',
+              marginRight: 10,
+              width: 44,
+            }}>
+            <MaterialCommunityIcons name="arrow-left" size={28} color={colors.text} />
+          </Pressable>
+          <Text style={[M3_TYPE.headlineLarge, { color: colors.text }]}>About & updates</Text>
+        </View>
+        <Text style={[M3_TYPE.bodyLarge, { color: colors.textMuted, marginTop: 4 }]}>App information and updates</Text>
+      </View>
+
       <SettingsGroup title="App">
         <SettingRow title="Version" description={`ASTRA ${version}`} icon="information-outline" divider />
         <SettingRow
@@ -181,8 +201,7 @@ export default function AboutSettings() {
           title="Check for updates"
           description={checking ? 'Checking…' : 'Compare this build with the latest release'}
           icon="refresh"
-          value={false}
-          onValueChange={() => void checkForUpdate()}
+          onPress={checking ? undefined : () => void checkForUpdate()}
           divider={false}
         />
         {!!error && (
@@ -261,15 +280,6 @@ export default function AboutSettings() {
             </Text>
           </View>
         ) : null}
-      </SettingsGroup>
-
-      <SettingsGroup title="About">
-        <View style={styles.block}>
-          <Text style={[M3_TYPE.bodyMedium, { color: colors.textMuted, lineHeight: 19 }]}>
-            ASTRA is an independent implementation. It does not include or redistribute third-party provider modules. Use
-            only media you own or have permission to access.
-          </Text>
-        </View>
       </SettingsGroup>
 
       {/* Update channel chooser */}
@@ -356,6 +366,7 @@ export default function AboutSettings() {
 }
 
 const styles = StyleSheet.create({
+  headerBlock: { marginBottom: spacing.xl },
   block: { padding: 12 },
   backdrop: { flex: 1, backgroundColor: '#00000088', justifyContent: 'center', paddingHorizontal: spacing.xl },
   sheet: { borderRadius: radii.lg, padding: spacing.xl },
