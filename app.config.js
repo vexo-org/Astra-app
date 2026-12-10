@@ -65,7 +65,7 @@ module.exports = () => {
     expo: {
       name: 'ASTRA',
       slug: 'astra',
-      version: '5.5.2',
+      version: '5.6.0',
       orientation: 'default',
       scheme: 'astra',
       icon: './assets/icon.png',
@@ -76,7 +76,7 @@ module.exports = () => {
       },
       android: {
         package: 'app.astra.mobile',
-        versionCode: 55502,
+        versionCode: 56600,
         adaptiveIcon: {
           foregroundImage: './assets/android-icon-foreground.png',
           backgroundColor: '#0B0B12',
