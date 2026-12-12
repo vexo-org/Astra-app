@@ -1,6 +1,6 @@
 import {NativeModules, Platform, DeviceEventEmitter} from 'react-native';
 
-const {AstraDlna} = NativeModules;
+const {VedaDlna} = NativeModules;
 
 export interface DlnaDevice {
   id: string;
@@ -29,17 +29,17 @@ class DlnaService {
   }
 
   startDiscovery(): void {
-    if (Platform.OS !== 'android' || !AstraDlna) return;
+    if (Platform.OS !== 'android' || !VedaDlna) return;
     this.discoveryRunning = true;
     if (!this.subscription) {
       this.subscription = DeviceEventEmitter.addListener(
-        'AstraDlnaDeviceFound',
+        'VedaDlnaDeviceFound',
         (device: DlnaDevice) => {
           this.onDeviceFound?.(device);
         },
       );
     }
-    AstraDlna.startDiscovery().catch((e: any) => {
+    VedaDlna.startDiscovery().catch((e: any) => {
       console.warn('Error starting DLNA discovery:', e);
       this.discoveryRunning = false;
     });
@@ -48,17 +48,17 @@ class DlnaService {
 
   stopDiscovery(): void {
     this.discoveryRunning = false;
-    if (Platform.OS !== 'android' || !AstraDlna) return;
-    AstraDlna.stopDiscovery().catch(() => {});
+    if (Platform.OS !== 'android' || !VedaDlna) return;
+    VedaDlna.stopDiscovery().catch(() => {});
     this.subscription?.remove();
     this.subscription = null;
   }
 
   async addDeviceByAddress(address: string): Promise<DlnaDevice> {
-    if (Platform.OS !== 'android' || !AstraDlna) {
+    if (Platform.OS !== 'android' || !VedaDlna) {
       throw new Error('DLNA is not available');
     }
-    const result: any = await AstraDlna.addDeviceByAddress(address);
+    const result: any = await VedaDlna.addDeviceByAddress(address);
     return {
       id: result.id,
       name: result.name,
@@ -94,23 +94,23 @@ class DlnaService {
     this.timelineOffset = Math.max(0, timelineOffset);
     this.sourceDuration = Math.max(0, sourceDuration);
     const generation = ++this.pollingGeneration;
-    await AstraDlna.setAVTransportURI(device.controlUrl, mediaUrl, title, subtitleUrl || null);
+    await VedaDlna.setAVTransportURI(device.controlUrl, mediaUrl, title, subtitleUrl || null);
     if (generation !== this.pollingGeneration) throw new Error('DLNA load canceled');
-    await AstraDlna.play(device.controlUrl);
+    await VedaDlna.play(device.controlUrl);
     if (generation !== this.pollingGeneration) throw new Error('DLNA load canceled');
     this.startPolling(device.controlUrl);
   }
 
   async play(device: DlnaDevice): Promise<void> {
     if (!device.controlUrl) return;
-    await AstraDlna.play(device.controlUrl);
+    await VedaDlna.play(device.controlUrl);
     this.startPolling(device.controlUrl);
   }
 
   async pause(device: DlnaDevice): Promise<void> {
     if (!device.controlUrl) return;
     this.stopPolling();
-    await AstraDlna.pause(device.controlUrl);
+    await VedaDlna.pause(device.controlUrl);
   }
 
   async stop(device: DlnaDevice): Promise<void> {
@@ -118,35 +118,35 @@ class DlnaService {
     this.stopPolling();
     this.timelineOffset = 0;
     this.sourceDuration = 0;
-    await AstraDlna.stop(device.controlUrl);
+    await VedaDlna.stop(device.controlUrl);
   }
 
   async seek(device: DlnaDevice, seconds: number): Promise<void> {
     if (!device.controlUrl) return;
     const targetInStream = Math.max(0, seconds - this.timelineOffset);
-    await AstraDlna.seek(device.controlUrl, targetInStream);
+    await VedaDlna.seek(device.controlUrl, targetInStream);
     this.startPolling(device.controlUrl);
   }
 
   async setVolume(device: DlnaDevice, volume0to100: number): Promise<void> {
     if (!device.renderingControlUrl) return;
-    await AstraDlna.setVolume(device.renderingControlUrl, volume0to100);
+    await VedaDlna.setVolume(device.renderingControlUrl, volume0to100);
   }
 
   async getVolume(device: DlnaDevice): Promise<number | undefined> {
-    if (!device.renderingControlUrl || !AstraDlna?.getVolume) return undefined;
-    const result: any = await AstraDlna.getVolume(device.renderingControlUrl);
+    if (!device.renderingControlUrl || !VedaDlna?.getVolume) return undefined;
+    const result: any = await VedaDlna.getVolume(device.renderingControlUrl);
     return result != null ? result / 100 : undefined;
   }
 
   async getPositionInfo(device: DlnaDevice): Promise<string> {
     if (!device.controlUrl) return '';
-    return AstraDlna.getPositionInfo(device.controlUrl);
+    return VedaDlna.getPositionInfo(device.controlUrl);
   }
 
   async getMediaInfo(device: DlnaDevice): Promise<string> {
     if (!device.controlUrl) return '';
-    return AstraDlna.getMediaInfo(device.controlUrl);
+    return VedaDlna.getMediaInfo(device.controlUrl);
   }
 
   private startPolling(controlUrl: string): void {
@@ -159,7 +159,7 @@ class DlnaService {
       if (this.pollInFlight || generation !== this.pollingGeneration) return;
       this.pollInFlight = true;
       try {
-        const info = await AstraDlna.getPositionInfo(controlUrl);
+        const info = await VedaDlna.getPositionInfo(controlUrl);
         if (generation !== this.pollingGeneration) return;
         if (info) {
           // Parse position/duration from XML response

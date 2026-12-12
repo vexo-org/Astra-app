@@ -28,9 +28,9 @@ function readOtaMetadata(manifest: unknown): OtaMetadata | undefined {
   if (!manifest || typeof manifest !== 'object') return undefined;
   const extra = (manifest as { extra?: unknown }).extra;
   if (!extra || typeof extra !== 'object') return undefined;
-  const astraOta = (extra as { astraOta?: unknown }).astraOta;
-  if (!astraOta || typeof astraOta !== 'object') return undefined;
-  return astraOta as OtaMetadata;
+  const vedaOta = (extra as { astraOta?: unknown }).astraOta;
+  if (!vedaOta || typeof vedaOta !== 'object') return undefined;
+  return vedaOta as OtaMetadata;
 }
 
 export function getInstalledOtaMetadata(): OtaMetadata | undefined {

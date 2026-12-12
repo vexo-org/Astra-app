@@ -128,7 +128,7 @@ export function WafWebViewDialog() {
   }, []);
 
   useEffect(() => {
-    globalThis.__astraOpenWebView = async (
+    globalThis.__vedaOpenWebView = async (
       url: string,
       options?: OpenWebViewOptions,
       author?: string,
@@ -167,7 +167,7 @@ export function WafWebViewDialog() {
       for (const req of pending) {
         req.reject(wafCancelledError());
       }
-      delete globalThis.__astraOpenWebView;
+      delete globalThis.__vedaOpenWebView;
     };
   }, [enqueueRequest]);
 

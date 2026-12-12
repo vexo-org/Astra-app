@@ -21,7 +21,7 @@ let buffer: string[] = [];
 let detailed = false;
 let installed = false;
 
-const logFile = () => new File(Paths.cache, 'astra-log.txt');
+const logFile = () => new File(Paths.cache, 'veda-log.txt');
 
 const redact = (text: string): string =>
   text

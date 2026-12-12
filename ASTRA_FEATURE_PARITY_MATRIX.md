@@ -1,18 +1,18 @@
-# ASTRA Feature Parity Matrix
+# VEDA Feature Parity Matrix
 
 Reference snapshot inspected: Vega `main` at commit `6f2d7579015eafaa6c172312cdbe6819968b3664` (2026-11-15).
 
 ## Status legend
 
-- Implemented: working in ASTRA and verified by code, type check, lint, or Metro bundle.
+- Implemented: working in VEDA and verified by code, type check, lint, or Metro bundle.
 - Partial: foundation exists, but full reference workflow is not reproduced.
-- Not started: no ASTRA implementation yet.
+- Not started: no VEDA implementation yet.
 
 ## Matrix
 
-| Area | Reference capability | ASTRA location | Status | Evidence / gap |
+| Area | Reference capability | VEDA location | Status | Evidence / gap |
 |---|---|---|---|---|
-| App identity | Independent name, package, icon, theme | `app.json`, `src/theme` | Implemented | Package `app.astra.mobile`; ASTRA branding |
+| App identity | Independent name, package, icon, theme | `app.json`, `src/theme` | Implemented | Package `app.veda.mobile`; VEDA branding |
 | Navigation | Home, Search, Library, Downloads, Settings | `src/app/(tabs)` | Implemented | Expo Router tabs; Metro bundle passes |
 | Home | Hero carousel, content rows, continue watching, watchlist, library, add media | `src/app/(tabs)/index.tsx` | Implemented | HeroCarousel and ContentRow render persisted state |
 | Search | Local media, episode search, recent history | `src/app/(tabs)/search.tsx` | Implemented | Local filter, episode results, recent search chips; provider search not implemented |

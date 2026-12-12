@@ -196,7 +196,7 @@ export default function DetailsScreen() {
           // contain this link is the one to fetch metadata from.
           if (!providerForFetch) {
             const rowKeys = keys.filter((key) =>
-              key.startsWith('astra:home_rows:'),
+              key.startsWith('veda:home_rows:'),
             );
             for (const rowKey of rowKeys) {
               const parts = rowKey.split(':');

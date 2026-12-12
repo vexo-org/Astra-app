@@ -21,8 +21,8 @@ const DOWNLOAD_LOCATION_PREFIX = 'download-location:';
 
 export const getTVDefaultDownloadLocation = (): PathDownloadLocation => ({
   type: 'path',
-  path: `${FileSystem.documentDirectory}Astra Downloads`,
-  label: 'Astra app storage',
+  path: `${FileSystem.documentDirectory}Veda Downloads`,
+  label: 'Veda app storage',
 });
 
 export const serializeDownloadLocation = (config: DownloadLocationConfig): string => {
@@ -179,7 +179,7 @@ export const deleteDownloadedFileByBaseName = async (location: DownloadLocationC
   return true;
 };
 
-// Astra downloadFileToSaf: download url to a temp file then copy to SAF.
+// Veda downloadFileToSaf: download url to a temp file then copy to SAF.
 export const downloadFileToSaf = async (
   url: string,
   _headers: Record<string, string> | undefined,

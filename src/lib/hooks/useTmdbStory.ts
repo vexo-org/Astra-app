@@ -4,7 +4,7 @@ import { mainStorage } from '../storage/storageService';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // M3 settings storage). Hydrated once at module load; `getTmdbApiKey` reads it.
-const TMDB_KEY_STORAGE = 'astra.tmdb-api-key.v1';
+const TMDB_KEY_STORAGE = 'veda.tmdb-api-key.v1';
 let cachedTmdbKey = '';
 const getUserTmdbApiKey = (): string => cachedTmdbKey;
 const getUserTmdbApiKeyRevision = (): number => 0;

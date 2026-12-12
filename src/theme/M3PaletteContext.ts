@@ -1,4 +1,4 @@
-// Astra has no M3 palette context, so map Astra's theme onto the M3 role names.
+// Veda has no M3 palette context, so map Veda's theme onto the M3 role names.
 import { useMemo } from 'react';
 import { useTheme } from '../context/AppContext';
 import type { MaterialColors } from './colors';

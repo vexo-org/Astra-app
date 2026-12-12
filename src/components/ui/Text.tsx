@@ -1,4 +1,4 @@
-// Map the role to Astra's M3_TYPE styles and defer to react-native Text.
+// Map the role to Veda's M3_TYPE styles and defer to react-native Text.
 import React from 'react';
 import { Text as RNText, type TextProps } from 'react-native';
 import { M3_TYPE } from '../../theme';

@@ -2,10 +2,10 @@ import { mainStorage } from '../lib/storage/storageService';
 import { defaultPlayerControlAppearance } from '../lib/player/controlStyle';
 import type { AppSettings, PersistedAppData } from '../types';
 
-const STORAGE_KEY = 'astra.app-data.v1';
-const MIGRATION_ANTIDPI_KEY = 'astra.antidpi.default.v1';
-const MIGRATION_TORRENT_FULL_KEY = 'astra.torrentFull.default.v1';
-const MIGRATION_AUTOPLAY_NEXT_KEY = 'astra.autoplayNext.default.v1';
+const STORAGE_KEY = 'veda.app-data.v1';
+const MIGRATION_ANTIDPI_KEY = 'veda.antidpi.default.v1';
+const MIGRATION_TORRENT_FULL_KEY = 'veda.torrentFull.default.v1';
+const MIGRATION_AUTOPLAY_NEXT_KEY = 'veda.autoplayNext.default.v1';
 
 export const defaultSettings: AppSettings = {
   themeMode: 'dark',
@@ -108,7 +108,7 @@ export async function loadAppData(): Promise<PersistedAppData> {
         mainStorage.setString(MIGRATION_ANTIDPI_KEY, '1');
       }
     } catch (error) {
-      console.warn('[ASTRA] AntiDPI migration failed', error);
+      console.warn('[VEDA] AntiDPI migration failed', error);
     }
     try {
       // Vega parity: "Download full torrent" is ON by default. Force it on once
@@ -119,7 +119,7 @@ export async function loadAppData(): Promise<PersistedAppData> {
         mainStorage.setString(MIGRATION_TORRENT_FULL_KEY, '1');
       }
     } catch (error) {
-      console.warn('[ASTRA] Torrent full-download migration failed', error);
+      console.warn('[VEDA] Torrent full-download migration failed', error);
     }
     try {
       // Vega parity: "Autoplay next episode" is ON by default. Force it on once
@@ -130,11 +130,11 @@ export async function loadAppData(): Promise<PersistedAppData> {
         mainStorage.setString(MIGRATION_AUTOPLAY_NEXT_KEY, '1');
       }
     } catch (error) {
-      console.warn('[ASTRA] Autoplay-next migration failed', error);
+      console.warn('[VEDA] Autoplay-next migration failed', error);
     }
     return merged;
   } catch (error) {
-    console.warn('[ASTRA] Failed to load app data', error);
+    console.warn('[VEDA] Failed to load app data', error);
     return emptyAppData;
   }
 }
@@ -143,7 +143,7 @@ export async function saveAppData(data: PersistedAppData) {
   try {
     mainStorage.setString(STORAGE_KEY, JSON.stringify(data));
   } catch (error) {
-    console.warn('[ASTRA] Failed to save app data', error);
+    console.warn('[VEDA] Failed to save app data', error);
   }
 }
 
@@ -151,7 +151,7 @@ export async function clearAppData() {
   try {
     mainStorage.delete(STORAGE_KEY);
   } catch (error) {
-    console.warn('[ASTRA] Failed to clear app data', error);
+    console.warn('[VEDA] Failed to clear app data', error);
   }
 }
 

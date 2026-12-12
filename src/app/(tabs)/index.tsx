@@ -139,7 +139,7 @@ export default function HomeScreen() {
   const activeVersion = activeProvider?.version || '';
   const activeAuthor = activeProvider?.source?.author || '';
   const cacheKey = activeValue
-    ? `astra:home_rows:${activeAuthor}:${activeValue}:${activeVersion}`
+    ? `veda:home_rows:${activeAuthor}:${activeValue}:${activeVersion}`
     : '';
 
   useEffect(() => {
@@ -210,7 +210,7 @@ export default function HomeScreen() {
     if (heroPosts.length === 0 || !activeValue) return heroPosts;
     return heroPosts.map((post) => {
       const cached = cacheStorage.getString(
-        `astra:heroMeta:${activeValue}:${post.link}`,
+        `veda:heroMeta:${activeValue}:${post.link}`,
       );
       if (cached) {
         try {
@@ -240,7 +240,7 @@ export default function HomeScreen() {
       console.log('[HeroMeta] Starting prefetch, posts:', heroPosts.length, 'provider:', activeValue);
       for (const post of heroPosts) {
         if (cancelled || controller.signal.aborted) return;
-        const key = `astra:heroMeta:${activeValue}:${post.link}`;
+        const key = `veda:heroMeta:${activeValue}:${post.link}`;
         const cached = cacheStorage.getString(key);
         if (cached) {
           try {

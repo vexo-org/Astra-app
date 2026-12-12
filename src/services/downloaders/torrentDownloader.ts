@@ -12,7 +12,7 @@ export interface TorrentDownload {
   error?: string;
 }
 
-// Astra does not ship a native torrent engine (libtorrent) in this build, so a
+// Veda does not ship a native torrent engine (libtorrent) in this build, so a
 // torrent is reported as `unsupported`. The `fullDownload` flag is threaded
 // through exactly like Vega's TorrentManager so a future engine honours the
 // "Download full torrent" setting without further changes here.

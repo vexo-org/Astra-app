@@ -181,8 +181,8 @@ const handleOpenWebView = async (
     | OpenWebViewOptions
     | undefined;
 
-  if (typeof globalThis.__astraOpenWebView === 'function') {
-    const result = await globalThis.__astraOpenWebView(
+  if (typeof globalThis.__vedaOpenWebView === 'function') {
+    const result = await globalThis.__vedaOpenWebView(
       url.toString(),
       options,
       author,
@@ -195,7 +195,7 @@ const handleOpenWebView = async (
 };
 
 declare global {
-  var __astraOpenWebView:
+  var __vedaOpenWebView:
     | ((
         url: string,
         options?: OpenWebViewOptions,

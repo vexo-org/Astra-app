@@ -1,7 +1,7 @@
 /**
  * react-native-video compat layer.
  *
- * Astra's player screen, seek bar and settings sheet were all written against
+ * Veda's player screen, seek bar and settings sheet were all written against
  * expo-video's imperative `VideoPlayer` object (player.currentTime,
  * player.playbackRate, player.audioTrack, player.addListener(...), ...).
  *

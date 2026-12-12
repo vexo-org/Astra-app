@@ -25,7 +25,7 @@ export async function requestUnknownAppSourcesPermission(): Promise<boolean> {
   try {
     await IntentLauncher.startActivityAsync(
       IntentLauncher.ActivityAction.MANAGE_UNKNOWN_APP_SOURCES,
-      { data: 'package:app.astra.mobile' },
+      { data: 'package:app.veda.mobile' },
     );
     // After user returns from settings, check again
     return await hasUnknownAppSourcesPermission();

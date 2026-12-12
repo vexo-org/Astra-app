@@ -11,7 +11,7 @@
 import { mainStorage } from '../storage/storageService';
 import { dismissWafOperations } from './wafSession';
 
-const POLICY_KEY = 'astra.verification-window-policy.v1';
+const POLICY_KEY = 'veda.verification-window-policy.v1';
 
 export type VerificationWindowPolicy = 'ask' | 'allow' | 'block';
 

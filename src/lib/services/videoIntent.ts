@@ -6,7 +6,7 @@ export interface VideoIntentPayload {
   mimeType: string;
 }
 
-const native = NativeModules.AstraVideoIntent;
+const native = NativeModules.VedaVideoIntent;
 export const supportsVideoIntents = Platform.OS === 'android' && Boolean(native);
 
 export const parseVideoIntent = (value: unknown): VideoIntentPayload | null => {
@@ -43,7 +43,7 @@ export const subscribeVideoIntent = (
 ): (() => void) => {
   if (!supportsVideoIntents) return () => {};
   const subscription = new NativeEventEmitter(native).addListener(
-    'onAstraOpenVideo',
+    'onVedaOpenVideo',
     value => {
       const payload = parseVideoIntent(value);
       if (payload) listener(payload);
@@ -52,7 +52,7 @@ export const subscribeVideoIntent = (
   return () => subscription.remove();
 };
 
-// Astra Player params for a video opened from another app. The player reads
+// Veda Player params for a video opened from another app. The player reads
 // `directUrl` as the stream and `externalVideo.mimeType` to pick the type.
 export const videoIntentPlayerParams = (payload: VideoIntentPayload) => ({
   id: payload.uri,

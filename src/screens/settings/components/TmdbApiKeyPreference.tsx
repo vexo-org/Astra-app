@@ -96,7 +96,7 @@ export default function TmdbApiKeyPreference() {
           role="bodySmall"
           style={{ color: colors.textMuted, lineHeight: 19, marginTop: 4 }}>
           A custom TMDB API v3 key takes priority over the key bundled with
-          Astra. Clear it to return to the default.
+          Veda. Clear it to return to the default.
         </AppText>
 
         <View

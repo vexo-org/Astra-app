@@ -1,15 +1,15 @@
 import { NativeModules, Platform } from 'react-native';
-import { pickLocalFolder as pickAstraFolder } from '../../services/media';
+import { pickLocalFolder as pickVedaFolder } from '../../services/media';
 import { takePersistableUriPermission } from '../../lib/uriPermission';
 import type { LocalEntry } from './model';
 
 // Vega-style: persist read access so the folder stays readable across app
 // restarts, then list its children via the native UriPermissionModule.
 export async function pickLocalFolder(): Promise<{ uri: string; name: string } | undefined> {
-  if (Platform.OS !== 'android') return pickAstraFolder();
+  if (Platform.OS !== 'android') return pickVedaFolder();
   const result = await (async () => {
-    // Reuse Astra's SAF picker for the directory URI.
-    return pickAstraFolder();
+    // Reuse Veda's SAF picker for the directory URI.
+    return pickVedaFolder();
   })();
   if (!result) return undefined;
   await takePersistableUriPermission(result.uri);

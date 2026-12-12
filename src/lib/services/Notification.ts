@@ -33,8 +33,8 @@ export interface NotificationOptions {
   groupAlertBehavior?: AndroidGroupAlertBehavior;
 }
 
-const DOWNLOAD_GROUP = 'astra-downloads';
-const DOWNLOAD_COMPLETE_GROUP = 'astra-downloads-completed';
+const DOWNLOAD_GROUP = 'veda-downloads';
+const DOWNLOAD_COMPLETE_GROUP = 'veda-downloads-completed';
 
 function downloadSortKey(downloadId: string): string {
   return downloadId.replace(/_E(\d+)$/, (_, num) => `_E${num.padStart(5, '0')}`);
@@ -123,7 +123,7 @@ class NotificationService {
         color: options.color || '#FFFFFF',
         pressAction: {
           id: 'default',
-          launchActivity: 'app.astra.mobile.MainActivity',
+          launchActivity: 'app.veda.mobile.MainActivity',
           launchActivityFlags: [
             AndroidLaunchActivityFlag.NEW_TASK,
             AndroidLaunchActivityFlag.CLEAR_TOP,

@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, Modal } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View, Modal } from 'react-native';
+import * as RNFS from '@dr.pogodin/react-native-fs';
 import { useApp, useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
 import { SettingsGroup } from '../../components/SettingsGroup';
@@ -20,8 +21,12 @@ import {
 } from '../../lib/services/otaUpdateService';
 import {
   isInAppUpdateSupported,
+  hasUnknownAppSourcesPermission,
+  launchApkInstaller,
+  requestUnknownAppSourcesPermission,
 } from '../../lib/services/updateInstaller';
-import { showAppDialog } from '../../lib/zustand/appDialogStore';
+import { useAppDialogStore, showAppDialog } from '../../lib/zustand/appDialogStore';
+import { notificationService } from '../../lib/services/Notification';
 
 const REPO = 'vexo-org/Astra-app';
 
@@ -30,12 +35,192 @@ const CHANNELS = [
   { value: 'beta' as const, label: 'Beta', description: 'Receive stable releases and prereleases.' },
 ];
 
+const Toast = {
+  SHORT: ToastAndroid.SHORT,
+  LONG: ToastAndroid.LONG,
+  show(message: string, duration = ToastAndroid.SHORT) {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, duration);
+    } else {
+      alert(message);
+    }
+  },
+};
+
+async function downloadUpdate(url: string, name: string): Promise<void> {
+  let currentDialog: any;
+  let cancelDownload: (() => void) | undefined;
+
+  const show = (dialog: any) => {
+    if (currentDialog && useAppDialogStore.getState().dialog !== currentDialog) {
+      return;
+    }
+    currentDialog = dialog;
+    showAppDialog(dialog);
+  };
+
+  const updateId = `update-${Date.now()}`;
+  const filePath = `${RNFS.CachesDirectoryPath}/${updateId}-${name}`;
+  const showInstall = async (allowed: boolean, error?: string) => {
+    let opening = false;
+    show({
+      title: 'Update downloaded',
+      message: error ?? (allowed
+        ? 'The update is ready to install.'
+        : 'Allow Veda to install unknown apps in Android settings, then return here to install the update.'),
+      actions: [
+        {label: 'Close'},
+        {
+          label: allowed ? 'Install' : 'Allow permission',
+          variant: 'primary',
+          dismissOnPress: false,
+          onPress: async () => {
+            if (opening || useAppDialogStore.getState().dialog !== currentDialog) {
+              return;
+            }
+            opening = true;
+            show({
+              title: 'Update downloaded',
+              message: allowed ? 'Opening installer…' : 'Opening Android settings…',
+              actions: [{label: 'Close'}],
+            });
+            try {
+              const hasPermission = await hasUnknownAppSourcesPermission();
+              if (useAppDialogStore.getState().dialog !== currentDialog) {
+                return;
+              }
+              if (allowed && hasPermission) {
+                await launchApkInstaller(filePath);
+                showInstall(true);
+              } else {
+                showInstall(hasPermission || (!allowed &&
+                  await requestUnknownAppSourcesPermission()));
+              }
+            } catch (error) {
+              console.warn('[update] Install action failed:', error);
+              showInstall(allowed, allowed
+                ? 'Could not open the installer. Try again.'
+                : 'Could not open Android settings. Try again.');
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  let expectedSize = 0;
+  let cancelled = false;
+  let notificationsAllowed = false;
+  let lastNotificationAt = 0;
+  let progressNotifications = Promise.resolve();
+
+  const showProgress = (written: number, total: number) => {
+    if (cancelled) return;
+
+    const progress = total > 0 ? Math.min(written / total, 1) : null;
+    const message = progress === null
+      ? written > 0 ? `${(written / 1048576).toFixed(1)} MB downloaded` : 'Preparing download…'
+      : `${Math.floor(progress * 100)}% downloaded`;
+    show({
+      title: 'Downloading update',
+      message,
+      progress,
+      onDismiss: () => {
+        cancelled = true;
+        cancelDownload?.();
+      },
+      actions: [{label: 'Cancel'}],
+    });
+
+    const now = Date.now();
+    if (!notificationsAllowed || now - lastNotificationAt < 1000) return;
+    lastNotificationAt = now;
+    progressNotifications = progressNotifications
+      .then(() => notificationService.showDownloadProgress(
+        'Downloading update',
+        updateId,
+        progress ?? 0,
+        message,
+        'none',
+      ))
+      .catch(error => console.warn('[update] Progress notification failed:', error));
+  };
+
+  showProgress(0, 0);
+  try {
+    notificationsAllowed = await notificationService.requestPermission().catch(() => false);
+    if (cancelled || useAppDialogStore.getState().dialog !== currentDialog) return;
+    showProgress(0, 0);
+    const {jobId, promise} = RNFS.downloadFile({
+      fromUrl: url,
+      progressInterval: 250,
+      toFile: filePath,
+      begin: (res: { contentLength: number }) => {
+        expectedSize = res.contentLength;
+        showProgress(0, expectedSize);
+      },
+      progress: (res: { bytesWritten: number; contentLength: number }) => showProgress(res.bytesWritten, res.contentLength),
+    });
+    cancelDownload = () => {
+      RNFS.stopDownload(jobId);
+    };
+
+    const res = await promise;
+    if (res.statusCode !== 200 || res.bytesWritten <= 0 ||
+        (expectedSize > 0 && res.bytesWritten !== expectedSize)) {
+      throw new Error(`Incomplete APK download (HTTP ${res.statusCode})`);
+    }
+    cancelDownload = undefined;
+    if (cancelled || useAppDialogStore.getState().dialog !== currentDialog) {
+      await RNFS.unlink(filePath).catch(() => {});
+      return;
+    }
+  } catch (error) {
+    await RNFS.unlink(filePath).catch(() => {});
+    if (!cancelled) {
+      console.warn('[update] Download failed:', error);
+      show({
+        title: 'Update download failed',
+        message: 'Check your connection and try again.',
+        variant: 'error',
+        actions: [
+          {label: 'Close'},
+          {
+            label: 'Retry',
+            variant: 'primary',
+            dismissOnPress: false,
+            onPress: () => void downloadUpdate(url, name),
+          },
+        ],
+      });
+    }
+    return;
+  } finally {
+    if (notificationsAllowed && lastNotificationAt > 0) {
+      void progressNotifications
+        .then(() => notificationService.cancelNotification(updateId))
+        .catch(error => console.warn('[update] Could not clear progress notification:', error));
+    }
+  }
+
+  if (notificationsAllowed) {
+    void notificationService.showDownloadComplete('Update downloaded', updateId).catch(error => console.warn('[update] Completion notification failed:', error));
+  }
+
+  const allowed = await hasUnknownAppSourcesPermission().catch(error => {
+    console.warn('[update] Permission check failed:', error);
+    return false;
+  });
+  showInstall(allowed);
+}
+
 export async function checkForAppUpdate(params: {
   version: string;
   settings: {
     updateChannel: 'stable' | 'beta';
     autoDownloadUpdates: boolean;
   };
+  showToast?: boolean;
 }): Promise<boolean> {
   console.log('[checkForAppUpdate] Starting check with params:', params);
   const beta = params.settings.updateChannel === 'beta';
@@ -43,9 +228,11 @@ export async function checkForAppUpdate(params: {
   const res = await fetch(`https://api.github.com/repos/${REPO}/${endpoint}`);
   console.log('[checkForAppUpdate] GitHub response status:', res.status);
   if (res.status === 403 || res.status === 429) {
+    if (params.showToast !== false) Toast.show('GitHub API rate limit exceeded. Please wait a few minutes.', Toast.LONG);
     throw new Error('GitHub API rate limit exceeded. Please wait a few minutes.');
   }
   if (!res.ok) {
+    if (params.showToast !== false) Toast.show('Failed to check for update', Toast.SHORT);
     throw new Error(`Update check failed (${res.status}).`);
   }
   const json = await res.json();
@@ -55,6 +242,7 @@ export async function checkForAppUpdate(params: {
   console.log('[checkForAppUpdate] selectUpdate result:', found);
   if (!found) {
     console.log('[checkForAppUpdate] No update found');
+    if (params.showToast !== false) Toast.show('App is up to date', Toast.SHORT);
     return false;
   }
   console.log('[checkForAppUpdate] Update found:', found.tag_name);
@@ -62,7 +250,9 @@ export async function checkForAppUpdate(params: {
   const apkAsset = found.assets?.find((a) => a.name?.toLowerCase().endsWith('.apk'));
   const githubAction = {
     label: 'Open GitHub release',
-    onPress: () => void Linking.openURL(found.html_url).catch(() => { }),
+    onPress: () => void Linking.openURL(found.html_url).catch(() => {
+      Toast.show('Could not open the GitHub release', Toast.SHORT);
+    }),
   };
   const inApp = isInAppUpdateSupported() && params.settings.autoDownloadUpdates && !!apkAsset;
   showAppDialog({
@@ -77,11 +267,12 @@ export async function checkForAppUpdate(params: {
           label: 'Download',
           variant: 'primary',
           dismissOnPress: false,
-          onPress: () => void Linking.openURL(apkAsset!.browser_download_url).catch(() => { }),
+          onPress: () => void downloadUpdate(apkAsset!.browser_download_url, apkAsset!.name),
         },
       ]
       : [{ label: 'Cancel' }, { ...githubAction, variant: 'primary' }],
   });
+  Toast.show('New update available', Toast.SHORT);
   return true;
 }
 
@@ -92,7 +283,6 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
   const version = Constants.expoConfig?.version ?? '1.0.0';
 
   const [checking, setChecking] = useState(false);
-  const [error, setError] = useState('');
   const [channelOpen, setChannelOpen] = useState(false);
   const [detailed, setDetailed] = useState(isDetailedLoggingEnabled());
   const [exporting, setExporting] = useState(false);
@@ -110,20 +300,17 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
   const checkForUpdate = useCallback(async () => {
     if (checking) return;
     setChecking(true);
-    setError('');
     try {
-      const found = await checkForAppUpdate({
+      await checkForAppUpdate({
         version,
         settings: {
           updateChannel: settings.updateChannel,
           autoDownloadUpdates: settings.autoDownloadUpdates,
         },
+        showToast: true,
       });
-      if (!found) {
-        setError('App is up to date');
-      }
     } catch (e) {
-      setError('Failed to check for update');
+      // Error toasts are handled inside checkForAppUpdate
     } finally {
       setChecking(false);
     }
@@ -133,8 +320,9 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
     setExporting(true);
     try {
       await shareLogs();
+      Toast.show('Logs exported', Toast.SHORT);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not export logs');
+      Toast.show(e instanceof Error ? e.message : 'Could not export logs', Toast.SHORT);
     } finally {
       setExporting(false);
     }
@@ -144,9 +332,9 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
     setClearing(true);
     try {
       await clearLogs();
-      setError('Logs cleared');
+      Toast.show('Logs cleared', Toast.SHORT);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not clear logs');
+      Toast.show(e instanceof Error ? e.message : 'Could not clear logs', Toast.SHORT);
     } finally {
       setClearing(false);
     }
@@ -176,17 +364,17 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
       </View>
 
       <SettingsGroup title="App">
-        <SettingRow title="Version" description={`ASTRA ${version}`} icon="information-outline" divider />
+        <SettingRow title="Version" description={`VEDA ${version}`} icon="information-outline" divider />
         <SettingRow
-          title="Download updates in Astra"
-          description="Download releases in Astra when you select Update"
+          title="Download updates in Veda"
+          description="Download releases in Veda when you select Update"
           icon="download-outline"
           value={settings.autoDownloadUpdates}
           onValueChange={(value) => updateSettings({ autoDownloadUpdates: value })}
         />
         <SettingRow
           title="Check on startup"
-          description="Look for a new release when Astra opens"
+          description="Look for a new release when Veda opens"
           icon="scan-outline"
           value={settings.autoCheckUpdates}
           onValueChange={(value) => updateSettings({ autoCheckUpdates: value })}
@@ -204,11 +392,6 @@ export default function AboutSettings({ navigation }: { navigation: any }) {
           onPress={checking ? undefined : () => void checkForUpdate()}
           divider={false}
         />
-        {!!error && (
-          <View style={styles.block}>
-            <Text style={[M3_TYPE.bodyMedium, { color: colors.textMuted }]}>{error}</Text>
-          </View>
-        )}
       </SettingsGroup>
 
       <SettingsGroup title="OTA updates">

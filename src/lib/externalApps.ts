@@ -25,7 +25,7 @@ export async function openExternalApp(
   title?: string,
 ) {
   if (!NativeModules.ExternalApps)
-    throw new Error('Rebuild Astra to use external app selection.');
+    throw new Error('Rebuild Veda to use external app selection.');
   return NativeModules.ExternalApps.open(
     url,
     mime,

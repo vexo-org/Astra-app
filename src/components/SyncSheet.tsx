@@ -70,7 +70,7 @@ export function SyncSheet({ visible, onClose }: SyncSheetProps) {
         <TextInput
           value={url}
           onChangeText={setUrl}
-          placeholder="https://dav.example.com/astra.json"
+          placeholder="https://dav.example.com/veda.json"
           placeholderTextColor={colors.textFaint}
           autoCapitalize="none"
           autoCorrect={false}

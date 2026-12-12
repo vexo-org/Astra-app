@@ -84,7 +84,7 @@ export function isPlayStoreBuild(): boolean {
   if (__DEV__) return false;
   return (
     Boolean(getEmbeddedAppExtra().isPlayStore) ||
-    (Platform.OS === 'android' && Application.applicationId === 'app.astra.mobile')
+    (Platform.OS === 'android' && Application.applicationId === 'app.veda.mobile')
   );
 }
 
