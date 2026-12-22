@@ -63,19 +63,19 @@ module.exports = () => {
 
   return {
     expo: {
-      name: 'ASTRA',
-      slug: 'astra',
+      name: 'VEDA',
+      slug: 'veda',
       version: '5.6.0',
       orientation: 'default',
-      scheme: 'astra',
+      scheme: 'veda',
       icon: './assets/icon.png',
       userInterfaceStyle: 'dark',
       ios: {
         supportsTablet: true,
-        bundleIdentifier: 'app.astra.mobile',
+        bundleIdentifier: 'app.veda.mobile',
       },
       android: {
-        package: 'app.astra.mobile',
+        package: 'app.veda.mobile',
         versionCode: 56600,
         adaptiveIcon: {
           foregroundImage: './assets/android-icon-foreground.png',

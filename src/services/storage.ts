@@ -6,6 +6,7 @@ const STORAGE_KEY = 'veda.app-data.v1';
 const MIGRATION_ANTIDPI_KEY = 'veda.antidpi.default.v1';
 const MIGRATION_TORRENT_FULL_KEY = 'veda.torrentFull.default.v1';
 const MIGRATION_AUTOPLAY_NEXT_KEY = 'veda.autoplayNext.default.v1';
+const MIGRATION_AUTO_DOWNLOAD_KEY = 'veda.autoDownloadUpdates.default.v1';
 
 export const defaultSettings: AppSettings = {
   themeMode: 'dark',
@@ -55,7 +56,7 @@ export const defaultSettings: AppSettings = {
   playerAutoRotate: false,
   parallelStreaming: false,
   torrentFullDownload: true,
-  autoDownloadUpdates: false,
+  autoDownloadUpdates: true,
   autoCheckUpdates: true,
   updateChannel: 'stable',
   otaUpdates: false,
@@ -131,6 +132,17 @@ export async function loadAppData(): Promise<PersistedAppData> {
       }
     } catch (error) {
       console.warn('[VEDA] Autoplay-next migration failed', error);
+    }
+    try {
+      // Vega parity: "Download updates in Veda" is ON by default. Force it on
+      // once for installs that persisted the old default (false) before this change.
+      const autoDownloadMigrated = mainStorage.getString(MIGRATION_AUTO_DOWNLOAD_KEY);
+      if (!autoDownloadMigrated) {
+        merged.settings = { ...merged.settings, autoDownloadUpdates: true };
+        mainStorage.setString(MIGRATION_AUTO_DOWNLOAD_KEY, '1');
+      }
+    } catch (error) {
+      console.warn('[VEDA] Auto-download updates migration failed', error);
     }
     return merged;
   } catch (error) {

@@ -23,7 +23,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Drawer } from 'react-native-drawer-layout';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useApp, useTheme } from '../../context/AppContext';
 import LoadingIndicator from '../../components/ui/LoadingIndicator';
 import {
@@ -113,6 +113,8 @@ export default function HomeScreen() {
   const [isAtTop, setIsAtTop] = useState(true);
   const [heroMetaVersion, setHeroMetaVersion] = useState(0);
   const catalogRowsRef = useRef<HomePageData[]>([]);
+  const flashListRef = useRef<FlashListRef<HomePageData> | null>(null);
+  const scrollOffsetRef = useRef<number>(0);
 
   const disableDrawer = false;
 
@@ -316,6 +318,14 @@ export default function HomeScreen() {
       controller.abort();
     };
   }, [heroPosts, activeValue, isFocused]);
+
+  // Restore scroll position when returning to home from details/player
+  useFocusEffect(
+    useCallback(() => {
+      if (!isFocused || !flashListRef.current) return;
+      flashListRef.current.scrollToOffset({ offset: scrollOffsetRef.current, animated: false });
+    }, [isFocused, flashListRef.current]),
+  );
 
   // Older builds stored a play/direct link as a provider entry's infoUrl, so
   // its details page loaded empty. Recover the content page by matching the
@@ -525,6 +535,7 @@ export default function HomeScreen() {
           </ScrollView>
         ) : (
         <FlashList
+          ref={flashListRef}
           data={catalogRows}
           renderItem={({ item, index }: { item: HomePageData; index: number }) => renderRow(item, index)}
           keyExtractor={(item, index) => `${activeValue}_${item.filter}_${index}`}
@@ -533,6 +544,9 @@ export default function HomeScreen() {
           contentContainerStyle={{ paddingBottom: 32 }}
           contentInsetAdjustmentBehavior="never"
           style={{ flex: 1, backgroundColor: colors.background }}
+          onScroll={({ nativeEvent }) => {
+            scrollOffsetRef.current = nativeEvent?.contentOffset?.y ?? 0;
+          }}
           refreshControl={
             <RefreshControl
               refreshing={localRefreshing || isProviderRefreshing}

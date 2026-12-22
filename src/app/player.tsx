@@ -61,6 +61,7 @@ import { PlayerSubtitleOverlay } from '../components/player/PlayerSubtitleOverla
 import { PlayerSettingsSheet, type SettingsTab } from '../components/PlayerSettingsSheet';
 import { CastDeviceSheet } from '../components/player/CastDeviceSheet';
 import { TVFocusable, TVFocusPressable } from '../components/tv';
+import { usePlayerTVControls } from '../lib/tv/usePlayerTVControls';
 import { useApp, useTheme } from '../context/AppContext';
 import {
   getTopControlLimit,
@@ -1110,6 +1111,45 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
     }
     revealControls();
   }, [player, revealControls]);
+
+  // TV remote control integration for D-pad navigation (rewind, forward, play/pause)
+  const videoPositionRef = useRef<{ position: number; duration: number }>({
+    position: 0,
+    duration: 0,
+  });
+  useEffect(() => {
+    videoPositionRef.current = { position: currentTime, duration: duration || 0 };
+  }, [currentTime, duration]);
+
+  const playerRefForTV = useRef<{ seek?: (t: number) => void; play?: () => void; pause?: () => void; currentTime?: number; duration?: number }>(player);
+
+  const {
+    isTVControlsVisible: _isTVControlsVisible,
+    tvFocusedControl: _tvFocusedControl,
+    showTVControls: _showTVControls,
+    handleTVSeekForward: _handleTVSeekForward,
+    handleTVSeekBackward: _handleTVSeekBackward,
+    performTVSeek: _performTVSeek,
+    scrubPosition: _scrubPosition,
+    confirmScrub: _confirmScrub,
+    cancelScrub: _cancelScrub,
+    hideTVControls: _hideTVControls,
+    getTVFocusProps: _getTVFocusProps,
+  } = usePlayerTVControls({
+    playerRef: playerRefForTV,
+    videoPositionRef,
+    showControls,
+    setShowControls,
+    showSettings: settingsVisible,
+    setShowSettings: setSettingsVisible,
+    showEpisodeSidebar: episodesSidebarVisible,
+    setShowEpisodeSidebar: setEpisodesSidebarVisible,
+    onTogglePlayPause: togglePlayPause,
+    onSeekNotification: (text) => {
+      ToastAndroid.show(text, ToastAndroid.SHORT);
+    },
+    remoteSuspended: screenLocked,
+  });
 
   const activeSkipInterval = useMemo(() => {
     if (currentTime < 1 || activeSkipIntervals.length === 0) return null;

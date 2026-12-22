@@ -28,7 +28,7 @@ function readOtaMetadata(manifest: unknown): OtaMetadata | undefined {
   if (!manifest || typeof manifest !== 'object') return undefined;
   const extra = (manifest as { extra?: unknown }).extra;
   if (!extra || typeof extra !== 'object') return undefined;
-  const vedaOta = (extra as { astraOta?: unknown }).astraOta;
+  const vedaOta = (extra as { vedaOta?: unknown }).vedaOta;
   if (!vedaOta || typeof vedaOta !== 'object') return undefined;
   return vedaOta as OtaMetadata;
 }
