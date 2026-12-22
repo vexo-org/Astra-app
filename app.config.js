@@ -18,7 +18,7 @@ module.exports = () => {
       {
         android: {
           // ByeDPI and WARP run bundled binaries from nativeLibraryDir, so the
-          // .so files must be extracted on install (mirrors Vega).
+          // .so files must be extracted on install.
           useLegacyPackaging: true,
           enableProguardInReleaseBuilds: true,
           splits: {
@@ -47,35 +47,35 @@ module.exports = () => {
       },
     ],
     // TV support: adds leanback launcher, TV banner, and touchscreen
-    // hardware features to the Android manifest (mirrors Vega).
+    // hardware features to the Android manifest.
     ...(IS_TV && hasTVBanner
       ? [
-          [
-            '@react-native-tvos/config-tv',
-            {
-              isTV: true,
-              androidTVBanner,
-            },
-          ],
-        ]
+        [
+          '@react-native-tvos/config-tv',
+          {
+            isTV: true,
+            androidTVBanner,
+          },
+        ],
+      ]
       : []),
   ];
 
   return {
     expo: {
-      name: 'VEDA',
-      slug: 'veda',
+      name: 'ASTRA',
+      slug: 'astra',
       version: '5.6.0',
       orientation: 'default',
-      scheme: 'veda',
+      scheme: 'astra',
       icon: './assets/icon.png',
       userInterfaceStyle: 'dark',
       ios: {
         supportsTablet: true,
-        bundleIdentifier: 'app.veda.mobile',
+        bundleIdentifier: 'app.astra.mobile',
       },
       android: {
-        package: 'app.veda.mobile',
+        package: 'app.astra.mobile',
         versionCode: 56600,
         adaptiveIcon: {
           foregroundImage: './assets/android-icon-foreground.png',
