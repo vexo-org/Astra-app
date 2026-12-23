@@ -1036,7 +1036,18 @@ export default function DetailsScreen() {
             label="Download"
             icon="download-outline"
             variant="secondary"
-            onPress={() => enqueueDownload({ title: item.title, url: item.source.uri, mediaId: item.id, posterUri: item.posterUri })}
+            onPress={() => {
+              try {
+                void enqueueDownload({
+                  title: item.title,
+                  url: item.source.uri,
+                  mediaId: item.id,
+                  posterUri: item.posterUri,
+                });
+              } catch (error) {
+                console.warn('[details] Enqueue download failed:', error);
+              }
+            }}
             style={styles.iconButton}
           />
         ) : null}

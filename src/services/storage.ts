@@ -59,7 +59,7 @@ export const defaultSettings: AppSettings = {
   autoDownloadUpdates: true,
   autoCheckUpdates: true,
   updateChannel: 'stable',
-  otaUpdates: false,
+  otaUpdates: true,
   ambientSpread: 1,
   ambientResponseMs: 100,
   hideSeekButtons: false,
@@ -165,6 +165,37 @@ export async function clearAppData() {
   } catch (error) {
     console.warn('[VEDA] Failed to clear app data', error);
   }
+}
+
+export const OTA_DISMISSED_ID_KEY = 'veda.ota.dismissedId.v1';
+
+export function isOtaUpdatesEnabled(): boolean {
+  try {
+    const data = mainStorage.getString(STORAGE_KEY);
+    if (!data) return false;
+    const parsed = JSON.parse(data) as { settings?: { otaUpdates?: boolean } };
+    return parsed.settings?.otaUpdates === true;
+  } catch {
+    return false;
+  }
+}
+
+export function getOtaDismissedId(): string | undefined {
+  try {
+    return mainStorage.getString(OTA_DISMISSED_ID_KEY);
+  } catch {
+    return undefined;
+  }
+}
+
+export function setOtaDismissedId(id: string | undefined): void {
+  try {
+    if (id === undefined) {
+      mainStorage.delete(OTA_DISMISSED_ID_KEY);
+    } else {
+      mainStorage.setString(OTA_DISMISSED_ID_KEY, id);
+    }
+  } catch {}
 }
 
 export { STORAGE_KEY };

@@ -56,9 +56,15 @@ export async function downloadAndApplyOta(): Promise<void> {
   if (downloadInFlight) return;
   downloadInFlight = true;
   try {
+    if (typeof Updates.fetchUpdateAsync !== 'function') {
+      console.warn('[OTA] fetchUpdateAsync is not available');
+      return;
+    }
     const fetched = await Updates.fetchUpdateAsync();
     if (!fetched.isNew) return;
-    await Updates.reloadAsync();
+    if (typeof Updates.reloadAsync === 'function') {
+      await Updates.reloadAsync();
+    }
   } finally {
     downloadInFlight = false;
   }
@@ -70,8 +76,16 @@ export async function checkForOtaUpdate(options: {
 }): Promise<OtaCheckResult> {
   const { manual, setLoading } = options;
 
-  if (__DEV__ || !Updates.isEnabled) {
-    return { status: 'unavailable', reason: 'OTA updates are only active in release builds' };
+  try {
+    if (typeof Updates.isEnabled !== 'undefined' && !Updates.isEnabled) {
+      return { status: 'unavailable', reason: 'OTA updates are not enabled in this build' };
+    }
+  } catch {
+    return { status: 'unavailable', reason: 'OTA updates are not available in this build' };
+  }
+
+  if (typeof Updates.checkForUpdateAsync !== 'function') {
+    return { status: 'unavailable', reason: 'OTA updates are not available' };
   }
 
   if (checkInFlight) return checkInFlight;

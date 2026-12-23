@@ -7,6 +7,9 @@ import notifee, {
   type EventDetail,
   type EventType,
 } from '@notifee/react-native';
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
 
 export interface NotificationAction {
   title: string;
@@ -31,9 +34,11 @@ export interface NotificationOptions {
   sortKey?: string;
   groupSummary?: boolean;
   groupAlertBehavior?: AndroidGroupAlertBehavior;
+  asForegroundService?: boolean;
 }
 
 const DOWNLOAD_GROUP = 'veda-downloads';
+const DOWNLOAD_QUEUED_GROUP = 'veda-downloads-queued';
 const DOWNLOAD_COMPLETE_GROUP = 'veda-downloads-completed';
 
 function downloadSortKey(downloadId: string): string {
@@ -43,9 +48,12 @@ function downloadSortKey(downloadId: string): string {
 class NotificationService {
   private _defaultChannelId = 'default';
   private _updateChannelId = 'update';
-  private _downloadChannelId = 'downloads';
+  private _downloadChannelId = 'download';
+  private _downloadForegroundId = 'downloadForegroundService';
   private initialized = false;
   private permissionRequest?: Promise<boolean>;
+  private readonly notificationOperations = new Map<string, Promise<void>>();
+  private readonly _activeForegroundTasks = new Set<string>();
 
   constructor() {
     this.initialize();
@@ -112,37 +120,88 @@ class NotificationService {
     channelId?: string,
   ): Promise<void> {
     await this.ensureInitialized();
-    await notifee.displayNotification({
-      id: options.id,
-      title: options.title,
-      body: options.body,
-      data: options.data,
-      android: {
-        smallIcon: options.smallIcon || 'ic_notification',
-        channelId: channelId || this._defaultChannelId,
-        color: options.color || '#FFFFFF',
-        pressAction: {
-          id: 'default',
-          launchActivity: 'app.veda.mobile.MainActivity',
-          launchActivityFlags: [
-            AndroidLaunchActivityFlag.NEW_TASK,
-            AndroidLaunchActivityFlag.CLEAR_TOP,
-            AndroidLaunchActivityFlag.SINGLE_TOP,
-          ],
+    const asForegroundService = options.asForegroundService || false;
+    try {
+      await notifee.displayNotification({
+        id: options.id,
+        title: options.title,
+        body: options.body,
+        data: options.data,
+        android: {
+          smallIcon: options.smallIcon || 'ic_notification',
+          channelId: channelId || this._defaultChannelId,
+          color: options.color || '#FFFFFF',
+          pressAction: {
+            id: 'default',
+            launchActivity: 'app.veda.mobile.MainActivity',
+            launchActivityFlags: [
+              AndroidLaunchActivityFlag.NEW_TASK,
+              AndroidLaunchActivityFlag.CLEAR_TOP,
+              AndroidLaunchActivityFlag.SINGLE_TOP,
+            ],
+          },
+          ...(options.progress ? { progress: options.progress } : {}),
+          ...(options.actions ? { actions: options.actions } : {}),
+          ...(options.groupId ? { groupId: options.groupId } : {}),
+          ...(options.sortKey ? { sortKey: options.sortKey } : {}),
+          ...(options.groupSummary !== undefined
+            ? { groupSummary: options.groupSummary }
+            : {}),
+          ...(options.groupAlertBehavior !== undefined
+            ? { groupAlertBehavior: options.groupAlertBehavior }
+            : {}),
+          onlyAlertOnce: options.onlyAlertOnce || false,
+          asForegroundService,
+          ...(asForegroundService
+            ? {
+                foregroundServiceTypes: [
+                  AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                ],
+              }
+            : {}),
         },
-        ...(options.progress ? { progress: options.progress } : {}),
-        ...(options.actions ? { actions: options.actions } : {}),
-        ...(options.groupId ? { groupId: options.groupId } : {}),
-        ...(options.sortKey ? { sortKey: options.sortKey } : {}),
-        ...(options.groupSummary !== undefined
-          ? { groupSummary: options.groupSummary }
-          : {}),
-        ...(options.groupAlertBehavior !== undefined
-          ? { groupAlertBehavior: options.groupAlertBehavior }
-          : {}),
-        onlyAlertOnce: options.onlyAlertOnce || false,
-      },
-    });
+      });
+    } catch (error) {
+      if (!asForegroundService) {
+        console.warn('[Notification] displayNotification failed:', error);
+        return;
+      }
+      try {
+        await notifee.displayNotification({
+          id: options.id,
+          title: options.title,
+          body: options.body,
+          data: options.data,
+          android: {
+            smallIcon: options.smallIcon || 'ic_notification',
+            channelId: channelId || this._defaultChannelId,
+            color: options.color || '#FFFFFF',
+            pressAction: {
+              id: 'default',
+              launchActivity: 'app.veda.mobile.MainActivity',
+              launchActivityFlags: [
+                AndroidLaunchActivityFlag.NEW_TASK,
+                AndroidLaunchActivityFlag.CLEAR_TOP,
+                AndroidLaunchActivityFlag.SINGLE_TOP,
+              ],
+            },
+            ...(options.progress ? { progress: options.progress } : {}),
+            ...(options.actions ? { actions: options.actions } : {}),
+            ...(options.groupId ? { groupId: options.groupId } : {}),
+            ...(options.sortKey ? { sortKey: options.sortKey } : {}),
+            ...(options.groupSummary !== undefined
+              ? { groupSummary: options.groupSummary }
+              : {}),
+            ...(options.groupAlertBehavior !== undefined
+              ? { groupAlertBehavior: options.groupAlertBehavior }
+              : {}),
+            onlyAlertOnce: options.onlyAlertOnce || false,
+          },
+        });
+      } catch (retryError) {
+        console.warn('[Notification] displayNotification retry failed:', retryError);
+      }
+    }
   }
 
   async displayUpdateNotification(options: NotificationOptions): Promise<void> {
@@ -150,7 +209,101 @@ class NotificationService {
   }
 
   async displayDownloadNotification(options: NotificationOptions): Promise<void> {
-    await this.displayNotification(options, this._downloadChannelId);
+    await this.enqueueNotificationOperation(options.id, () =>
+      this.displayNotification(options, this._downloadChannelId),
+    );
+  }
+
+  async showDownloadStarting(
+    title: string,
+    downloadId: string,
+    sourceType: string,
+    color?: string,
+  ): Promise<void> {
+    try {
+      await this.displayDownloadNotification({
+        id: downloadId,
+        title,
+        body: 'Starting download',
+        smallIcon: 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_GROUP,
+        sortKey: downloadSortKey(downloadId),
+        progress: { max: 100, current: 0, indeterminate: true },
+        onlyAlertOnce: true,
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadStarting failed:', error);
+    }
+  }
+
+  async showDownloadQueued(
+    title: string,
+    downloadId: string,
+    sourceType: string,
+    color?: string,
+  ): Promise<void> {
+    try {
+      await this.displayDownloadNotification({
+        id: downloadId,
+        title,
+        body: 'Queued',
+        smallIcon: 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_QUEUED_GROUP,
+        sortKey: downloadSortKey(downloadId),
+        actions: [
+          { title: 'Start now', pressAction: { id: 'start-now-download' } },
+          { title: 'Cancel', pressAction: { id: 'cancel-download' } },
+        ],
+        onlyAlertOnce: true,
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadQueued failed:', error);
+    }
+  }
+
+  async showDownloadProgress(
+    title: string,
+    downloadId: string,
+    progress: number,
+    progressText: string,
+    sourceType: string,
+    action: 'pause' | 'resume' | 'none' = 'none',
+    color?: string,
+    indeterminate = false,
+  ): Promise<void> {
+    try {
+      const actions: NotificationAction[] = [];
+      if (action === 'pause') {
+        actions.push({ title: 'Pause', pressAction: { id: 'pause-download' } });
+      } else if (action === 'resume') {
+        actions.push({ title: 'Resume', pressAction: { id: 'resume-download' } });
+      }
+      actions.push({ title: 'Cancel', pressAction: { id: 'cancel-download' } });
+
+      const current = Math.min(Math.max(progress * 100, 0), 100);
+      await this.displayDownloadNotification({
+        id: downloadId,
+        title,
+        body: progressText,
+        smallIcon:
+          action === 'pause'
+            ? 'ic_download_notification'
+            : 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_GROUP,
+        sortKey: downloadSortKey(downloadId),
+        progress: { max: 100, current, indeterminate },
+        actions,
+        onlyAlertOnce: true,
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadProgress failed:', error);
+    }
   }
 
   async showUpdateProgress(
@@ -163,68 +316,6 @@ class NotificationService {
       title,
       body,
       progress,
-      onlyAlertOnce: true,
-    });
-  }
-
-  // ---- Download notifications (Vega parity) ----
-
-  async showDownloadStarting(title: string, downloadId: string): Promise<void> {
-    await this.displayDownloadNotification({
-      id: downloadId,
-      title,
-      body: 'Starting download',
-      smallIcon: 'ic_download_notification',
-      data: { downloadId, navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_GROUP,
-      sortKey: downloadSortKey(downloadId),
-      progress: { max: 100, current: 0, indeterminate: true },
-      onlyAlertOnce: true,
-    });
-  }
-
-  async showDownloadQueued(title: string, downloadId: string): Promise<void> {
-    await this.displayDownloadNotification({
-      id: downloadId,
-      title,
-      body: 'Waiting to download',
-      smallIcon: 'ic_download_notification',
-      data: { downloadId, navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_GROUP,
-      sortKey: downloadSortKey(downloadId),
-      progress: { max: 100, current: 0, indeterminate: true },
-      onlyAlertOnce: true,
-    });
-  }
-
-  async showDownloadProgress(
-    title: string,
-    downloadId: string,
-    progress: number,
-    progressText: string,
-    action: 'pause' | 'resume' | 'none' = 'none',
-  ): Promise<void> {
-    const actions: NotificationAction[] = [];
-    if (action === 'pause') {
-      actions.push({ title: 'Pause', pressAction: { id: 'pause-download' } });
-    } else if (action === 'resume') {
-      actions.push({ title: 'Resume', pressAction: { id: 'resume-download' } });
-    }
-    actions.push({ title: 'Cancel', pressAction: { id: 'cancel-download' } });
-
-    const current = Math.min(Math.max(progress * 100, 0), 100);
-    await this.displayDownloadNotification({
-      id: downloadId,
-      title,
-      body: progressText,
-      smallIcon: 'ic_download_notification',
-      color: '#4CAF50',
-      data: { downloadId, navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_GROUP,
-      sortKey: downloadSortKey(downloadId),
-      progress: { max: 100, current, indeterminate: false },
-      actions,
-      onlyAlertOnce: true,
     });
   }
 
@@ -233,78 +324,241 @@ class NotificationService {
     downloadId: string,
     progress: number,
     progressText: string,
+    sourceType: string,
+    color?: string,
   ): Promise<void> {
-    const current = Math.min(Math.max(progress * 100, 0), 100);
-    await this.displayDownloadNotification({
-      id: downloadId,
-      title,
-      body: progressText ? `Paused - ${progressText}` : 'Paused',
-      smallIcon: 'ic_download_notification',
-      color: '#4CAF50',
-      data: { downloadId, navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_GROUP,
-      sortKey: downloadSortKey(downloadId),
-      progress: { max: 100, current, indeterminate: false },
-      actions: [
-        { title: 'Resume', pressAction: { id: 'resume-download' } },
-        { title: 'Cancel', pressAction: { id: 'cancel-download' } },
-      ],
-      onlyAlertOnce: true,
-    });
-  }
-
-  async showDownloadComplete(title: string, downloadId: string): Promise<void> {
-    await this.cancelNotification(downloadId);
-    await this.displayDownloadNotification({
-      id: `downloadComplete${downloadId}`,
-      title: 'Download complete',
-      body: title,
-      smallIcon: 'ic_download_notification',
-      data: { downloadId, navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_COMPLETE_GROUP,
-      sortKey: downloadSortKey(downloadId),
-    });
-  }
-
-  async showDownloadFailed(title: string, downloadId: string): Promise<void> {
-    await this.cancelNotification(downloadId);
-    await this.displayDownloadNotification({
-      id: `downloadFailed${downloadId}`,
-      title: 'Download failed',
-      body: title,
-      smallIcon: 'ic_download_notification',
-      data: { downloadId, navigationTarget: 'downloads' },
-    });
-  }
-
-  /** Group summary card showing the number of active downloads. */
-  async updateDownloadSummary(count: number): Promise<void> {
-    if (count <= 0) {
-      await this.cancelNotification('download-summary');
-      return;
+    try {
+      const current = Math.min(Math.max(progress * 100, 0), 100);
+      await this.displayDownloadNotification({
+        id: downloadId,
+        title,
+        body: progressText ? `Paused - ${progressText}` : 'Paused',
+        smallIcon: 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_GROUP,
+        sortKey: downloadSortKey(downloadId),
+        progress: { max: 100, current, indeterminate: false },
+        actions: [
+          { title: 'Resume', pressAction: { id: 'resume-download' } },
+          { title: 'Cancel', pressAction: { id: 'cancel-download' } },
+        ],
+        onlyAlertOnce: true,
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadPaused failed:', error);
     }
-    await this.displayDownloadNotification({
-      id: 'download-summary',
-      title: count === 1 ? 'Download in progress' : 'Downloads in progress',
-      body: count === 1 ? '1 active download' : `${count} active downloads`,
-      smallIcon: 'ic_download_notification',
-      data: { navigationTarget: 'downloads' },
-      groupId: DOWNLOAD_GROUP,
-      sortKey: '0000-summary',
-      groupSummary: true,
-      groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
-      onlyAlertOnce: true,
-    });
+  }
+
+  async showDownloadComplete(
+    title: string,
+    downloadId: string,
+    sourceType: string,
+    color?: string,
+  ): Promise<void> {
+    try {
+      await this.cancelNotification(downloadId);
+      await this.displayDownloadNotification({
+        id: `downloadComplete${downloadId}`,
+        title: 'Download complete',
+        body: title,
+        smallIcon: 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_COMPLETE_GROUP,
+        sortKey: downloadSortKey(downloadId),
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadComplete failed:', error);
+    }
+  }
+
+  async showDownloadFailed(
+    title: string,
+    downloadId: string,
+    sourceType: string,
+    color?: string,
+  ): Promise<void> {
+    try {
+      await this.cancelNotification(downloadId);
+      await this.displayDownloadNotification({
+        id: `downloadFailed${downloadId}`,
+        title: 'Download failed',
+        body: title,
+        smallIcon: 'ic_download_notification',
+        color,
+        data: { downloadId, sourceType, navigationTarget: 'downloads' },
+      });
+    } catch (error) {
+      console.warn('[Notification] showDownloadFailed failed:', error);
+    }
+  }
+
+  async updateDownloadSummary(count: number): Promise<void> {
+    try {
+      if (count <= 0) {
+        await this.cancelNotification('download-summary');
+        return;
+      }
+      await this.displayDownloadNotification({
+        id: 'download-summary',
+        title: count === 1 ? 'Download in progress' : 'Downloads in progress',
+        body: count === 1 ? '1 active download' : `${count} active downloads`,
+        smallIcon: 'ic_download_notification',
+        data: { navigationTarget: 'downloads' },
+        groupId: DOWNLOAD_GROUP,
+        sortKey: '0000-summary',
+        groupSummary: true,
+        groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+        onlyAlertOnce: true,
+      });
+    } catch (error) {
+      console.warn('[Notification] updateDownloadSummary failed:', error);
+    }
+  }
+
+  async startForegroundTask(downloadId: string): Promise<void> {
+    if (Platform.OS === 'ios') return;
+    this._activeForegroundTasks.add(downloadId);
+    try {
+      await this.updateDownloadForegroundNotification();
+    } catch (error) {
+      console.warn('Foreground service unavailable:', error);
+    }
+  }
+
+  async stopForegroundTask(downloadId: string) {
+    if (Platform.OS === 'ios') return;
+    try {
+      this._activeForegroundTasks.delete(downloadId);
+      if (this._activeForegroundTasks.size === 0) {
+        await this.stopForegroundServiceSafely();
+        return;
+      }
+      await this.updateDownloadForegroundNotification();
+    } catch (error) {
+      console.warn('[Notification] stopForegroundTask failed:', error);
+    }
+  }
+
+  async resetDownloadForegroundState(): Promise<void> {
+    this._activeForegroundTasks.clear();
+    await this.stopForegroundServiceSafely();
+  }
+
+  private async updateDownloadForegroundNotification(): Promise<void> {
+    try {
+      const count = this._activeForegroundTasks.size;
+      if (count === 0) {
+        return;
+      }
+      await this.displayDownloadNotification({
+        id: this._downloadForegroundId,
+        title: count === 1 ? 'Download in progress' : 'Downloads in progress',
+        body: count === 1 ? '1 active download' : `${count} active downloads`,
+        smallIcon: 'ic_download_notification',
+        data: { navigationTarget: 'downloads' },
+        onlyAlertOnce: true,
+        asForegroundService: true,
+        groupId: DOWNLOAD_GROUP,
+        sortKey: '0000-summary',
+        groupSummary: true,
+        groupAlertBehavior: AndroidGroupAlertBehavior.CHILDREN,
+      });
+    } catch (error) {
+      console.warn('[Notification] updateDownloadForegroundNotification failed:', error);
+    }
+  }
+
+  private async stopForegroundServiceSafely(): Promise<void> {
+    try {
+      await notifee.stopForegroundService();
+    } catch (error) {
+      console.warn('stopForegroundService failed:', error);
+    }
   }
 
   async cancelNotification(notificationId: string): Promise<void> {
-    await this.ensureInitialized();
-    await notifee.cancelNotification(notificationId);
+    try {
+      await this.enqueueNotificationOperation(notificationId, async () => {
+        await this.ensureInitialized();
+        await notifee.cancelNotification(notificationId);
+      });
+    } catch (error) {
+      console.warn('[Notification] cancelNotification failed:', error);
+    }
   }
 
   async cancelAllNotifications(): Promise<void> {
     await this.ensureInitialized();
     await notifee.cancelAllNotifications();
+  }
+
+  private async enqueueNotificationOperation(
+    notificationId: string,
+    operation: () => Promise<void>,
+  ): Promise<void> {
+    const previous = this.notificationOperations.get(notificationId);
+    const current = (previous || Promise.resolve())
+      .catch(() => undefined)
+      .then(operation);
+    this.notificationOperations.set(notificationId, current);
+    try {
+      await current;
+    } finally {
+      if (this.notificationOperations.get(notificationId) === current) {
+        this.notificationOperations.delete(notificationId);
+      }
+    }
+  }
+
+  async hasUnknownAppSourcesPermission(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
+    const permission = await this.getApkInstaller()?.haveUnknownAppSourcesPermission();
+    if (typeof permission === 'boolean') return permission;
+    return typeof permission === 'number' && permission < 26;
+  }
+
+  async requestUnknownAppSourcesPermission(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
+    const installer = this.getApkInstaller();
+    const packageName = installer?.packageName;
+    if (!packageName) return false;
+    await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.MANAGE_UNKNOWN_APP_SOURCES,
+      { data: `package:${packageName}` },
+    );
+    return this.hasUnknownAppSourcesPermission();
+  }
+
+  async launchApkInstaller(apkPath: string): Promise<void> {
+    if (Platform.OS !== 'android') throw new Error('Install iOS updates through your signing service or TestFlight.');
+    const fileUri = apkPath.startsWith('file://') ? apkPath : `file://${apkPath}`;
+    const contentUri = await FileSystem.getContentUriAsync(fileUri);
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: contentUri,
+      flags: 1,
+      type: 'application/vnd.android.package-archive',
+    });
+  }
+
+  private getApkInstaller() {
+    if (Platform.OS !== 'android') return undefined;
+    try {
+      return (require('@akashsharma91050/react-native-apk-installer').default as
+        | { haveUnknownAppSourcesPermission(): Promise<unknown>; packageName: string }
+        | undefined);
+    } catch {
+      return undefined;
+    }
+  }
+
+  getDownloadChannelId(): string {
+    return this._downloadChannelId;
+  }
+
+  getDefaultChannelId(): string {
+    return this._defaultChannelId;
   }
 }
 

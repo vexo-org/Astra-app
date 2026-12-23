@@ -34,6 +34,19 @@ export function formatDuration(totalSeconds?: number) {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
+export function formatSpeed(bytesPerSecond?: number) {
+  if (!bytesPerSecond || bytesPerSecond <= 0 || !Number.isFinite(bytesPerSecond)) return '';
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+export function formatTimeRemaining(bytesWritten: number, totalBytes: number, speed: number): string {
+  if (!totalBytes || totalBytes <= 0 || !speed || speed <= 0 || !Number.isFinite(speed)) return '--:--';
+  const remainingBytes = totalBytes - bytesWritten;
+  if (remainingBytes <= 0) return '0:00';
+  const seconds = Math.floor(remainingBytes / speed);
+  return formatDuration(seconds);
+}
+
 export function formatRelativeTime(timestamp?: number) {
   if (!timestamp) return 'Never';
   const diff = Date.now() - timestamp;

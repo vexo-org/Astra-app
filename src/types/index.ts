@@ -95,6 +95,7 @@ export interface DownloadRecord {
   provider?: string;
   infoUrl?: string;
   sourceLink?: string;
+  sourceType?: string;
   title: string;
   url: string;
   headers?: Record<string, string>;
@@ -110,6 +111,7 @@ export interface DownloadRecord {
   progress: number;
   totalBytes?: number;
   bytesWritten?: number;
+  speed?: number;
   error?: string;
   createdAt: number;
   updatedAt: number;

@@ -19,14 +19,9 @@ import {
   openOtaOnGitHub,
   type OtaCheckResult,
 } from '../../lib/services/otaUpdateService';
-import {
-  isInAppUpdateSupported,
-  hasUnknownAppSourcesPermission,
-  launchApkInstaller,
-  requestUnknownAppSourcesPermission,
-} from '../../lib/services/updateInstaller';
-import { useAppDialogStore, showAppDialog } from '../../lib/zustand/appDialogStore';
+import { isInAppUpdateSupported } from '../../lib/services/updateInstaller';
 import { notificationService } from '../../lib/services/Notification';
+import { useAppDialogStore, showAppDialog } from '../../lib/zustand/appDialogStore';
 
 const REPO = 'vexo-org/Astra-app';
 
@@ -47,6 +42,14 @@ const Toast = {
   },
 };
 
+const deletePartialFile = async (filePath: string) => {
+  try {
+    if (await RNFS.exists(filePath)) {
+      await RNFS.unlink(filePath);
+    }
+  } catch {}
+};
+
 async function downloadUpdate(url: string, name: string): Promise<void> {
   let currentDialog: any;
   let cancelDownload: (() => void) | undefined;
@@ -61,7 +64,7 @@ async function downloadUpdate(url: string, name: string): Promise<void> {
 
   const updateId = `update-${Date.now()}`;
   const filePath = `${RNFS.CachesDirectoryPath}/${updateId}-${name}`;
-  const showInstall = async (allowed: boolean, error?: string) => {
+  const showInstall = (allowed: boolean, error?: string) => {
     let opening = false;
     show({
       title: 'Update downloaded',
@@ -85,16 +88,16 @@ async function downloadUpdate(url: string, name: string): Promise<void> {
               actions: [{label: 'Close'}],
             });
             try {
-              const hasPermission = await hasUnknownAppSourcesPermission();
+              const hasPermission = await notificationService.hasUnknownAppSourcesPermission();
               if (useAppDialogStore.getState().dialog !== currentDialog) {
                 return;
               }
               if (allowed && hasPermission) {
-                await launchApkInstaller(filePath);
+                await notificationService.launchApkInstaller(filePath);
                 showInstall(true);
               } else {
                 showInstall(hasPermission || (!allowed &&
-                  await requestUnknownAppSourcesPermission()));
+                  await notificationService.requestUnknownAppSourcesPermission()));
               }
             } catch (error) {
               console.warn('[update] Install action failed:', error);
@@ -136,13 +139,13 @@ async function downloadUpdate(url: string, name: string): Promise<void> {
     if (!notificationsAllowed || now - lastNotificationAt < 1000) return;
     lastNotificationAt = now;
     progressNotifications = progressNotifications
-      .then(() => notificationService.showDownloadProgress(
-        'Downloading update',
-        updateId,
-        progress ?? 0,
-        message,
-        'none',
-      ))
+      .then(() => notificationService.displayUpdateNotification({
+        id: updateId,
+        title: 'Downloading update',
+        body: message,
+        onlyAlertOnce: true,
+        progress: {current: Math.floor((progress ?? 0) * 100), max: 100, indeterminate: progress === null},
+      }))
       .catch(error => console.warn('[update] Progress notification failed:', error));
   };
 
@@ -172,11 +175,11 @@ async function downloadUpdate(url: string, name: string): Promise<void> {
     }
     cancelDownload = undefined;
     if (cancelled || useAppDialogStore.getState().dialog !== currentDialog) {
-      await RNFS.unlink(filePath).catch(() => {});
+      await deletePartialFile(filePath);
       return;
     }
   } catch (error) {
-    await RNFS.unlink(filePath).catch(() => {});
+    await deletePartialFile(filePath);
     if (!cancelled) {
       console.warn('[update] Download failed:', error);
       show({
@@ -204,10 +207,15 @@ async function downloadUpdate(url: string, name: string): Promise<void> {
   }
 
   if (notificationsAllowed) {
-    void notificationService.showDownloadComplete('Update downloaded', updateId).catch(error => console.warn('[update] Completion notification failed:', error));
+    void notificationService.displayUpdateNotification({
+      id: 'downloadComplete',
+      title: 'Update downloaded',
+      body: 'Tap to install',
+      data: {filePath, action: 'install'},
+    }).catch(error => console.warn('[update] Completion notification failed:', error));
   }
 
-  const allowed = await hasUnknownAppSourcesPermission().catch(error => {
+  const allowed = await notificationService.hasUnknownAppSourcesPermission().catch(error => {
     console.warn('[update] Permission check failed:', error);
     return false;
   });

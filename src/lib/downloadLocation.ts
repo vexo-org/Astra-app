@@ -1,7 +1,39 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { NativeModules, Platform } from 'react-native';
+import * as RNFS from '@dr.pogodin/react-native-fs';
+import { NativeModules, NativeEventEmitter, Platform } from 'react-native';
 const sanitizeDownloadFileName = (name: string): string =>
   name.replace(/[^\w.-]+/g, '_').slice(0, 120);
+
+export const formatDownloadBytes = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** unitIndex;
+  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
+};
+
+export const formatDownloadSpeed = (bytesPerSecond: number): string =>
+  `${formatDownloadBytes(bytesPerSecond)}/s`;
+
+export const formatDownloadEta = (
+  remainingBytes: number,
+  bytesPerSecond: number,
+): string => {
+  if (
+    !Number.isFinite(remainingBytes) ||
+    !Number.isFinite(bytesPerSecond) ||
+    remainingBytes <= 0 ||
+    bytesPerSecond <= 0
+  ) return '';
+  const totalSeconds = Math.ceil(remainingBytes / bytesPerSecond);
+  if (totalSeconds < 60) return `${totalSeconds}s left`;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes < 60) return seconds > 0 ? `${minutes}m ${seconds}s left` : `${minutes}m left`;
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m left` : `${hours}h left`;
+};
 
 export type PathDownloadLocation = {
   type: 'path';
@@ -162,8 +194,15 @@ export const copyFileToSaf = async ({ fromPath, directoryUri, fileName, fileType
   const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(directoryUri, targetFileName, getDownloadMimeType(fileType));
   const safCopyModule = NativeModules.SafCopyModule as { copyFileToUri: (fromFilePath: string, toFileUri: string) => Promise<void> } | undefined;
   try {
-    if (!safCopyModule?.copyFileToUri) throw new Error('SAF file copy bridge is unavailable');
-    await safCopyModule.copyFileToUri(fromPath, fileUri);
+    if (safCopyModule?.copyFileToUri) {
+      await safCopyModule.copyFileToUri(fromPath, fileUri);
+      return fileUri;
+    }
+    const localTarget = `${RNFS.CachesDirectoryPath}/${targetFileName}`;
+    await RNFS.copyFile(fromPath, localTarget);
+    const data = await RNFS.readFile(localTarget, 'base64');
+    await FileSystem.writeAsStringAsync(fileUri, data, { encoding: FileSystem.EncodingType.Base64 });
+    await RNFS.unlink(localTarget).catch(() => {});
     return fileUri;
   } catch (error) {
     await FileSystem.StorageAccessFramework.deleteAsync(fileUri).catch(() => {});
@@ -179,7 +218,148 @@ export const deleteDownloadedFileByBaseName = async (location: DownloadLocationC
   return true;
 };
 
-// Veda downloadFileToSaf: download url to a temp file then copy to SAF.
+type NativeHttpModule = {
+  start(downloadId: string, url: string, destinationUri: string, headers: Record<string, string>, connections: number): Promise<{ downloadedBytes: number; totalBytes: number; destinationUri: string }>;
+  pause(downloadId: string): Promise<void>;
+  resume(downloadId: string): Promise<void>;
+  cancel(downloadId: string, deleteDestination: boolean): Promise<void>;
+  addListener(eventName: string): void;
+  removeListeners(count: number): void;
+};
+
+const nativeHttpModule = NativeModules.HttpDownloadModule as NativeHttpModule | undefined;
+export const hasNativeHttpDownloader = Platform.OS === 'android' && typeof nativeHttpModule?.start === 'function';
+
+type DownloadProgressSample = { bytesWritten: number; totalBytes: number; speed: number };
+
+export const createDownloadProgressReporter = (
+  report: (downloaded: number, total: number, speed: number) => void,
+  now: () => number = Date.now,
+) => {
+  let previousBytes = 0;
+  let previousTime = now();
+  let smoothedSpeed = 0;
+  const PROGRESS_UPDATE_INTERVAL_MS = 500;
+
+  return (progress: DownloadProgressSample): void => {
+    const currentTime = now();
+    const elapsedMilliseconds = currentTime - previousTime;
+    const isComplete = progress.totalBytes > 0 && progress.bytesWritten >= progress.totalBytes;
+
+    if (elapsedMilliseconds < PROGRESS_UPDATE_INTERVAL_MS && !isComplete) return;
+    if (elapsedMilliseconds <= 0) return;
+
+    const bytesSincePreviousSample = Math.max(progress.bytesWritten - previousBytes, 0);
+    const instantaneousSpeed = (bytesSincePreviousSample * 1000) / elapsedMilliseconds;
+    smoothedSpeed = smoothedSpeed > 0 ? smoothedSpeed * 0.35 + instantaneousSpeed * 0.65 : instantaneousSpeed;
+    previousBytes = progress.bytesWritten;
+    previousTime = currentTime;
+
+    report(progress.bytesWritten, Math.max(progress.totalBytes, 0), smoothedSpeed);
+  };
+};
+
+export type NativeDownloadController = {
+  pause: () => Promise<void>;
+  resume: () => Promise<void>;
+  cancel: () => Promise<void>;
+  startPromise: Promise<{ downloadedBytes: number; totalBytes: number; destinationUri: string }>;
+};
+
+export const downloadFileToSafNative = async ({
+  recordId,
+  url,
+  headers,
+  directoryUri,
+  fileName,
+  fileType,
+  connections,
+  onProgress,
+}: {
+  recordId: string;
+  url: string;
+  headers: Record<string, string> | undefined;
+  directoryUri: string;
+  fileName: string;
+  fileType: string;
+  connections?: number;
+  onProgress: (sample: { bytesWritten: number; totalBytes: number; speed: number }) => void;
+}): Promise<NativeDownloadController> => {
+  if (!hasNativeHttpDownloader || !nativeHttpModule) {
+    throw new Error('Native HttpDownloadModule is not available');
+  }
+
+  const targetFileName = getDownloadFileName(fileName, fileType);
+  const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+    directoryUri,
+    targetFileName,
+    getDownloadMimeType(fileType),
+  );
+
+  const emitter = new NativeEventEmitter(nativeHttpModule);
+  const reportProgress = createDownloadProgressReporter(
+    (downloaded, total, speed) => onProgress({ bytesWritten: downloaded, totalBytes: total, speed }),
+  );
+
+  const progressSubscription = emitter.addListener('VegaHttpDownloadProgress', (event: any) => {
+    if (event.downloadId !== recordId) return;
+    reportProgress({ bytesWritten: event.downloadedBytes, totalBytes: event.totalBytes, speed: event.speed ?? 0 });
+  });
+
+  const stateSubscription = emitter.addListener('VegaHttpDownloadState', (event: any) => {
+    if (event.downloadId !== recordId) return;
+  });
+
+  const startPromise = nativeHttpModule.start(
+    recordId,
+    url,
+    fileUri,
+    headers || {},
+    connections ?? 4,
+  ).catch((error: any) => {
+    // DOWNLOAD_ACTIVE: native job already exists (e.g. controller was lost,
+    // download is already running). Treat as already-attached; progress events
+    // still arrive via the native event emitter.
+    if (error?.code === 'DOWNLOAD_ACTIVE' ||
+        error?.message?.includes('already active')) {
+      return { downloadedBytes: 0, totalBytes: 0, destinationUri: fileUri };
+    }
+    throw error;
+  });
+
+  startPromise.finally(() => {
+    progressSubscription.remove();
+    stateSubscription.remove();
+  });
+
+  return {
+    pause: () => nativeHttpModule!.pause(recordId),
+    resume: () => nativeHttpModule!.resume(recordId),
+    cancel: () => nativeHttpModule!.cancel(recordId, true),
+    startPromise,
+  };
+};
+
+export const pauseNativeDownload = async (recordId: string): Promise<void> => {
+  if (nativeHttpModule) {
+    await nativeHttpModule.pause(recordId).catch(() => undefined);
+  }
+};
+
+export const resumeNativeDownload = async (recordId: string): Promise<void> => {
+  if (nativeHttpModule) {
+    await nativeHttpModule.resume(recordId).catch(() => undefined);
+  }
+};
+
+export const cancelNativeDownload = async (recordId: string, deleteDestination: boolean = true): Promise<void> => {
+  if (nativeHttpModule) {
+    await nativeHttpModule.cancel(recordId, deleteDestination).catch(() => undefined);
+  }
+};
+
+// Veda downloadFileToSaf: uses native HttpDownloadModule when available,
+// falls back to Expo FileSystem + SAF copy otherwise.
 export const downloadFileToSaf = async (
   url: string,
   _headers: Record<string, string> | undefined,
@@ -189,13 +369,38 @@ export const downloadFileToSaf = async (
   onProgress?: (p: { bytesWritten: number; totalBytes: number }) => void,
   setTask?: (t: any) => void,
   _resumeState?: any,
+  initialBytesWritten?: number,
+  initialTotalBytes?: number,
 ): Promise<string> => {
   const target = `${FileSystem.cacheDirectory}${fileName}`;
-  const downloadResumable = FileSystem.createDownloadResumable(url, target, {}, (progress) => {
-    if (onProgress && progress.totalBytesExpectedToWrite > 0) {
-      onProgress({ bytesWritten: progress.totalBytesWritten, totalBytes: progress.totalBytesExpectedToWrite });
-    }
-  });
+  let resumeData: string | undefined;
+  if (typeof _resumeState === 'string') {
+    resumeData = _resumeState;
+  } else if (_resumeState && typeof _resumeState === 'object') {
+    resumeData = (_resumeState as { resumeData?: string }).resumeData;
+  }
+  let reportedTotalBytes = initialTotalBytes || 0;
+  let notifiedBytesWritten = initialBytesWritten || 0;
+  const downloadResumable = FileSystem.createDownloadResumable(
+    url,
+    target,
+    {},
+    (progress) => {
+      if (onProgress) {
+        if (progress.totalBytesExpectedToWrite > 0) {
+          if (progress.totalBytesExpectedToWrite >= reportedTotalBytes) {
+            reportedTotalBytes = progress.totalBytesExpectedToWrite;
+          }
+        }
+        const isIncremental = progress.totalBytesWritten < notifiedBytesWritten;
+        const reportedBytes = isIncremental ? progress.totalBytesWritten + (initialBytesWritten || 0) : progress.totalBytesWritten;
+        const cumulativeBytes = Math.max(reportedBytes, notifiedBytesWritten);
+        notifiedBytesWritten = cumulativeBytes;
+        onProgress({ bytesWritten: cumulativeBytes, totalBytes: reportedTotalBytes });
+      }
+    },
+    resumeData,
+  );
   const result = await downloadResumable.downloadAsync();
   if (setTask) setTask(downloadResumable);
   const safUri = await copyFileToSaf({ fromPath: result?.uri || target, directoryUri, fileName, fileType });

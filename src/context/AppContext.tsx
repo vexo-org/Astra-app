@@ -33,7 +33,15 @@ import {
   importLocalVideo,
   importLocalFolder,
 } from '../services/media';
-import { downloadFileToSaf } from '../lib/downloadLocation';
+import {
+  downloadFileToSaf,
+  downloadFileToSafNative,
+  hasNativeHttpDownloader,
+  pauseNativeDownload,
+  resumeNativeDownload,
+  cancelNativeDownload,
+  type NativeDownloadController,
+} from '../lib/downloadLocation';
 import { notificationService } from '../lib/services/Notification';
 import notifee, { type Event, type EventDetail } from '@notifee/react-native';
 import {
@@ -381,15 +389,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const startDownloadRecord = useCallback(
     async (record: DownloadRecord) => {
       try {
-        // Vega parity: show a download progress notification and request
-        // permission once. Throttle updates to ~1s or whole-percent changes.
-        void notificationService.requestPermission();
-        void notificationService.showDownloadStarting(record.title, record.id);
-        void notificationService.updateDownloadSummary(
-          dataRef.current.downloads.filter((entry) => entry.status === 'active' || entry.status === 'queued').length,
-        );
-        let lastNotifiedPercent = -1;
+        // Vega parity: start foreground task so Android doesn't kill the download.
+        try {
+          await notificationService.startForegroundTask(record.id);
+        } catch (error) {
+          console.warn(
+            `[download] Foreground service unavailable for ${record.id}:`,
+            error,
+          );
+        }
+        try {
+          await notificationService.requestPermission();
+        } catch {
+          // continue even if permission request fails
+        }
+        try {
+          await notificationService.cancelNotification(record.id);
+        } catch {}
+        try {
+          await notificationService.showDownloadStarting(
+            record.title,
+            record.id,
+            record.sourceType ?? 'file',
+          );
+        } catch (error) {
+          console.warn(`[download] showDownloadStarting failed for ${record.id}:`, error);
+        }
+        void notificationService
+          .updateDownloadSummary(
+            dataRef.current.downloads.filter(
+              (entry) => entry.status === 'active' || entry.status === 'queued',
+            ).length,
+          )
+          .catch(() => undefined);
         let lastNotifiedAt = 0;
+        let previousBytes = record.resumeState ? (record.bytesWritten || 0) : 0;
+        let previousTime = Date.now();
+        let smoothedSpeed = 0;
         const onProgress = ({ bytesWritten, totalBytes }: { bytesWritten: number; totalBytes: number }) => {
           const active = dataRef.current.downloads.find((entry) => entry.id === record.id);
           if (!active || active.status === 'paused' || active.status === 'cancelled') return;
@@ -400,28 +436,185 @@ export function AppProvider({ children }: { children: ReactNode }) {
             totalBytes,
             status: 'active',
           });
-          const percent = Math.floor(progress);
           const now = Date.now();
-          if (percent !== lastNotifiedPercent && now - lastNotifiedAt >= 1000) {
-            lastNotifiedPercent = percent;
+          const elapsedMilliseconds = now - previousTime;
+          if (elapsedMilliseconds > 0) {
+            const bytesSincePreviousSample = Math.max(bytesWritten - previousBytes, 0);
+            const instantaneousSpeed = (bytesSincePreviousSample * 1000) / elapsedMilliseconds;
+            smoothedSpeed =
+              smoothedSpeed > 0
+                ? smoothedSpeed * 0.35 + instantaneousSpeed * 0.65
+                : instantaneousSpeed;
+            previousBytes = bytesWritten;
+            previousTime = now;
+            patchDownload(record.id, { speed: smoothedSpeed });
+          }
+          if (now - lastNotifiedAt >= 1000) {
             lastNotifiedAt = now;
             const label =
               totalBytes > 0
                 ? `${Math.round(bytesWritten / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`
                 : 'Downloading';
-            void notificationService.showDownloadProgress(
-              record.title,
-              record.id,
-              progress / 100,
-              label,
-              'pause',
-            );
+            void notificationService
+              .showDownloadProgress(
+                record.title,
+                record.id,
+                progress / 100,
+                label,
+                record.sourceType ?? 'file',
+                'pause',
+                undefined,
+                !totalBytes,
+              )
+              .catch(() => undefined);
           }
         };
 
         if (record.downloadLocation?.type === 'saf') {
           const fileName = `${record.title.replace(/[^\w.-]+/g, '_')}.${record.fileType || 'mp4'}`;
           patchDownload(record.id, { status: 'active', error: undefined });
+
+          // Prefer native HttpDownloadModule (direct SAF write, native pause/resume).
+          if (hasNativeHttpDownloader) {
+            try {
+              const controller = await downloadFileToSafNative({
+                recordId: record.id,
+                url: record.url,
+                headers: record.headers,
+                directoryUri: record.downloadLocation.uri!,
+                fileName,
+                fileType: record.fileType || 'mp4',
+                connections: dataRef.current.settings.downloadConcurrency ?? 4,
+                onProgress: ({ bytesWritten, totalBytes, speed }) => {
+                  const active = dataRef.current.downloads.find((entry) => entry.id === record.id);
+                  if (!active || active.status === 'paused' || active.status === 'cancelled') return;
+                  const progress = totalBytes > 0 ? Math.min(100, (bytesWritten / totalBytes) * 100) : 0;
+                  patchDownload(record.id, {
+                    progress,
+                    bytesWritten,
+                    totalBytes,
+                    status: 'active',
+                    speed,
+                  });
+                  // Auto-complete when progress reaches 100% (handles
+                  // DOWNLOAD_ACTIVE case where startPromise never resolves).
+                  if (totalBytes > 0 && bytesWritten >= totalBytes) {
+                    patchDownload(record.id, {
+                      status: 'completed',
+                      progress: 100,
+                      resumeState: undefined,
+                    });
+                    tasksRef.current.delete(record.id);
+                    void notificationService
+                      .showDownloadComplete(record.title, record.id, record.sourceType ?? 'file')
+                      .catch(() => undefined);
+                    return;
+                  }
+                  const now = Date.now();
+                  if (now - lastNotifiedAt >= 1000) {
+                    lastNotifiedAt = now;
+                    const label =
+                      totalBytes > 0
+                        ? `${Math.round(bytesWritten / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`
+                        : 'Downloading';
+                    void notificationService
+                      .showDownloadProgress(
+                        record.title,
+                        record.id,
+                        progress / 100,
+                        label,
+                        record.sourceType ?? 'file',
+                        'pause',
+                        undefined,
+                        !totalBytes,
+                      )
+                      .catch(() => undefined);
+                  }
+                },
+              });
+              tasksRef.current.set(record.id, controller as never);
+
+                controller.startPromise.then((result) => {
+                  const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+                  if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+                    void notificationService.cancelNotification(record.id).catch(() => undefined);
+                    tasksRef.current.delete(record.id);
+                    return;
+                  }
+                  // totalBytes === 0 means DOWNLOAD_ACTIVE: job already running
+                  // via a previous start(). Don't auto-complete; progress events
+                  // and the original startPromise handle completion.
+                  if (result.totalBytes === 0) return;
+                  patchDownload(record.id, {
+                    status: 'completed',
+                    progress: 100,
+                    destinationUri: result.destinationUri,
+                    resumeState: undefined,
+                  });
+                  tasksRef.current.delete(record.id);
+                void notificationService
+                  .showDownloadComplete(record.title, record.id, record.sourceType ?? 'file')
+                  .catch(() => undefined);
+                void notificationService
+                  .updateDownloadSummary(
+                    dataRef.current.downloads.filter(
+                      (entry) =>
+                        (entry.status === 'active' || entry.status === 'queued') &&
+                        entry.id !== record.id,
+                    ).length,
+                  )
+                  .catch(() => undefined);
+              }).catch((error) => {
+                const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+                if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+                  void notificationService.cancelNotification(record.id).catch(() => undefined);
+                  return;
+                }
+                patchDownload(record.id, {
+                  status: 'failed',
+                  error: error instanceof Error ? error.message : 'Download failed',
+                });
+                void notificationService
+                  .showDownloadFailed(record.title, record.id, record.sourceType ?? 'file')
+                  .catch(() => undefined);
+                void notificationService
+                  .updateDownloadSummary(
+                    dataRef.current.downloads.filter(
+                      (entry) =>
+                        (entry.status === 'active' || entry.status === 'queued') &&
+                        entry.id !== record.id,
+                    ).length,
+                  )
+                  .catch(() => undefined);
+              });
+              return;
+            } catch (error) {
+              const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
+              if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
+                void notificationService.cancelNotification(record.id).catch(() => undefined);
+                tasksRef.current.delete(record.id);
+                return;
+              }
+              patchDownload(record.id, {
+                status: 'failed',
+                error: error instanceof Error ? error.message : 'Download failed',
+              });
+              void notificationService
+                .showDownloadFailed(record.title, record.id, record.sourceType ?? 'file')
+                .catch(() => undefined);
+              void notificationService
+                .updateDownloadSummary(
+                  dataRef.current.downloads.filter(
+                    (entry) =>
+                      (entry.status === 'active' || entry.status === 'queued') &&
+                      entry.id !== record.id,
+                  ).length,
+                )
+                .catch(() => undefined);
+              return;
+            }
+          }
+
           const safUri = await downloadFileToSaf(
             record.url,
             record.headers,
@@ -431,10 +624,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             onProgress,
             (task) => tasksRef.current.set(record.id, task as never),
             record.resumeState,
+            record.resumeState ? record.bytesWritten : undefined,
+            record.resumeState ? record.totalBytes : undefined,
           );
           const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
           if (!latest || latest.status === 'cancelled') {
-            void notificationService.cancelNotification(record.id);
+            void notificationService.cancelNotification(record.id).catch(() => undefined);
             return;
           }
           // Paused mid-flight: downloadAsync resolves null. Keep the task so
@@ -451,10 +646,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
             destinationUri: safUri,
             resumeState: undefined,
           });
-          void notificationService.showDownloadComplete(record.title, record.id);
-          void notificationService.updateDownloadSummary(
-            dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
-          );
+          void notificationService
+            .showDownloadComplete(record.title, record.id, record.sourceType ?? 'file')
+            .catch(() => undefined);
+          void notificationService
+            .updateDownloadSummary(
+              dataRef.current.downloads.filter(
+                (entry) =>
+                  (entry.status === 'active' || entry.status === 'queued') &&
+                  entry.id !== record.id,
+              ).length,
+            )
+            .catch(() => undefined);
           return;
         }
 
@@ -477,7 +680,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const result = record.resumeState ? await task.resumeAsync() : await task.downloadAsync();
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
         if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
-          void notificationService.cancelNotification(record.id);
+          void notificationService.cancelNotification(record.id).catch(() => undefined);
           return;
         }
 
@@ -490,31 +693,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
             bytesWritten: result.size || latest.bytesWritten,
             resumeState: undefined,
           });
-          void notificationService.showDownloadComplete(record.title, record.id);
-          void notificationService.updateDownloadSummary(
-            dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
-          );
+          void notificationService
+            .showDownloadComplete(record.title, record.id, record.sourceType ?? 'file')
+            .catch(() => undefined);
+          void notificationService
+            .updateDownloadSummary(
+              dataRef.current.downloads.filter(
+                (entry) =>
+                  (entry.status === 'active' || entry.status === 'queued') &&
+                  entry.id !== record.id,
+              ).length,
+            )
+            .catch(() => undefined);
         }
       } catch (error) {
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
         if (!latest || latest.status === 'cancelled' || latest.status === 'paused') {
-          void notificationService.cancelNotification(record.id);
+          void notificationService.cancelNotification(record.id).catch(() => undefined);
           return;
         }
         patchDownload(record.id, {
           status: 'failed',
           error: error instanceof Error ? error.message : 'Download failed',
         });
-        void notificationService.showDownloadFailed(record.title, record.id);
-        void notificationService.updateDownloadSummary(
-          dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== record.id).length,
-        );
+        void notificationService
+          .showDownloadFailed(record.title, record.id, record.sourceType ?? 'file')
+          .catch(() => undefined);
+        void notificationService
+          .updateDownloadSummary(
+            dataRef.current.downloads.filter(
+              (entry) =>
+                (entry.status === 'active' || entry.status === 'queued') &&
+                entry.id !== record.id,
+            ).length,
+          )
+          .catch(() => undefined);
       } finally {
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
-        // Keep the paused task alive so Resume continues the same transfer.
-        if (!latest || latest.status !== 'paused') {
+        const task = tasksRef.current.get(record.id);
+        const isNativeController = task && typeof (task as unknown as NativeDownloadController).pause === 'function';
+        // Keep the paused task / native controller alive so Resume continues the same transfer.
+        // Native controllers manage their own lifecycle via completion/error handlers.
+        if (!isNativeController && (!latest || latest.status !== 'paused')) {
           tasksRef.current.delete(record.id);
         }
+        void notificationService.stopForegroundTask(record.id).catch(() => undefined);
         scheduleWhenIdle(() => void pumpRef.current());
       }
     },
@@ -531,7 +754,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .filter((entry) => entry.status === 'queued')
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const record of queued) {
-        if (activeCount >= current.settings.downloadConcurrency) break;
+        if (activeCount >= current.settings.downloadConcurrency) {
+          void notificationService
+            .showDownloadQueued(record.title, record.id, record.sourceType ?? 'file')
+            .catch(() => undefined);
+          continue;
+        }
         const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
         if (!latest || latest.status !== 'queued') continue;
         commit((previous) => ({
@@ -632,25 +860,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
         record.totalBytes && record.totalBytes > 0
           ? `${Math.round((record.bytesWritten || 0) / 1048576)} / ${Math.round(record.totalBytes / 1048576)} MB`
           : 'Downloading';
-      void notificationService.showDownloadPaused(
-        record.title,
-        record.id,
-        pauseProgress,
-        pauseLabel,
-      );
+      void notificationService
+        .showDownloadPaused(
+          record.title,
+          record.id,
+          pauseProgress,
+          pauseLabel,
+          record.sourceType ?? 'file',
+        )
+        .catch(() => undefined);
       const task = tasksRef.current.get(id);
       if (task) {
-        try {
-          await task.pauseAsync();
-          const resumeState = task.savable();
-          patchDownload(id, { status: 'paused', resumeState });
-        } catch (error) {
-          const latest = dataRef.current.downloads.find((entry) => entry.id === id);
-          if (!latest || latest.status !== 'active') return;
-          patchDownload(id, {
-            status: 'failed',
-            error: error instanceof Error ? error.message : 'Pause failed',
-          });
+        // Native HttpDownloadModule controller
+        if (typeof (task as unknown as NativeDownloadController).pause === 'function') {
+          try {
+            await (task as unknown as NativeDownloadController).pause();
+            const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+            if (!latest || latest.status !== 'active') return;
+            patchDownload(id, { status: 'paused' });
+          } catch (error) {
+            const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+            if (!latest || latest.status !== 'active') return;
+            patchDownload(id, {
+              status: 'failed',
+              error: error instanceof Error ? error.message : 'Pause failed',
+            });
+          }
+        } else {
+          try {
+            await task.pauseAsync();
+            const resumeState = task.savable();
+            patchDownload(id, { status: 'paused', resumeState });
+          } catch (error) {
+            const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+            if (!latest || latest.status !== 'active') return;
+            patchDownload(id, {
+              status: 'failed',
+              error: error instanceof Error ? error.message : 'Pause failed',
+            });
+          }
         }
       } else {
         patchDownload(id, { status: 'paused' });
@@ -664,9 +912,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const record = dataRef.current.downloads.find((entry) => entry.id === id);
       if (!record || record.status !== 'paused') return;
-      void notificationService.showDownloadStarting(record.title, record.id);
+      void notificationService
+        .showDownloadStarting(record.title, record.id, record.sourceType ?? 'file')
+        .catch(() => undefined);
       const task = tasksRef.current.get(id);
       if (task) {
+        // Native HttpDownloadModule controller
+        if (typeof (task as unknown as NativeDownloadController).resume === 'function') {
+          patchDownload(id, { status: 'active' });
+          void (task as unknown as NativeDownloadController).resume().catch((error) => {
+            const latest = dataRef.current.downloads.find((entry) => entry.id === id);
+            if (!latest || latest.status !== 'active') return;
+            patchDownload(id, {
+              status: 'failed',
+              error: error instanceof Error ? error.message : 'Resume failed',
+            });
+          });
+          return;
+        }
         patchDownload(id, { status: 'active' });
         void task.resumeAsync().catch((error) => {
           const latest = dataRef.current.downloads.find((entry) => entry.id === id);
@@ -688,14 +951,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const task = tasksRef.current.get(id);
       if (task) {
-        task.cancel();
-        tasksRef.current.delete(id);
+        // Native HttpDownloadModule controller
+        if (typeof (task as unknown as NativeDownloadController).cancel === 'function') {
+          void (task as unknown as NativeDownloadController).cancel();
+          tasksRef.current.delete(id);
+        } else {
+          task.cancel();
+          tasksRef.current.delete(id);
+        }
       }
       patchDownload(id, { status: 'cancelled', error: undefined });
-      void notificationService.cancelNotification(id);
-      void notificationService.updateDownloadSummary(
-        dataRef.current.downloads.filter((entry) => (entry.status === 'active' || entry.status === 'queued') && entry.id !== id).length,
-      );
+      void notificationService.cancelNotification(id).catch(() => undefined);
+      void notificationService
+        .updateDownloadSummary(
+          dataRef.current.downloads.filter(
+            (entry) =>
+              (entry.status === 'active' || entry.status === 'queued') &&
+              entry.id !== id,
+          ).length,
+        )
+        .catch(() => undefined);
       setTimeout(() => void pumpRef.current(), 0);
     },
     [patchDownload],

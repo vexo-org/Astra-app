@@ -27,9 +27,10 @@ import { notificationService } from './lib/services/Notification';
 import { navigationWorkListeners, scheduleWhenIdle } from './lib/performance/idleWork';
 import { navigationRef } from './lib/navigation/navigationRef';
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { Platform, AppState } from 'react-native';
 import { isPlayStoreBuild } from './lib/appBuildConfig';
-import { STORAGE_KEY, loadAppData } from './services/storage';
+import { STORAGE_KEY, loadAppData, saveAppData, isOtaUpdatesEnabled, getOtaDismissedId, setOtaDismissedId } from './services/storage';
+import { checkForOtaUpdate, downloadAndApplyOta } from './lib/services/otaUpdateService';
 import {
   getInitialVideoIntent,
   subscribeVideoIntent,
@@ -202,6 +203,46 @@ function TabStack() {
   );
 }
 
+// Vega parity: shared OTA update check used on mount and on foreground
+async function runOtaCheck(settings: { otaUpdates: boolean; autoCheckUpdates: boolean }): Promise<void> {
+  if (!settings.otaUpdates) return;
+  try {
+    const otaResult = await checkForOtaUpdate({ manual: false });
+    console.log('[App] OTA check result:', otaResult.status);
+    if (otaResult.status === 'available' && otaResult.manifestId) {
+      const dismissedId = getOtaDismissedId();
+      if (dismissedId === otaResult.manifestId) {
+        console.log('[App] OTA update already dismissed by user');
+        return;
+      }
+      showAppDialog({
+        title: 'OTA update available',
+        message: otaResult.ota?.releaseNotes || 'A new version of Veda is ready to install.',
+        messageFormat: 'markdown',
+        actions: [
+          {
+            label: 'Skip',
+            onPress: () => {
+              setOtaDismissedId(otaResult.manifestId);
+            },
+          },
+          { label: 'Cancel' },
+          {
+            label: 'Update',
+            variant: 'primary',
+            dismissOnPress: false,
+            onPress: () => {
+              void downloadAndApplyOta();
+            },
+          },
+        ],
+      });
+    }
+  } catch (e) {
+    console.warn('[App] OTA check failed:', e);
+  }
+}
+
 function RootShell() {
   const { ready, data } = useApp();
   const { isDark, colors } = useTheme();
@@ -226,8 +267,6 @@ function RootShell() {
     setVideoIntentsEnabled(data.settings.openVideosFromOtherApps).catch(() => {});
   }, [data.settings.openVideosFromOtherApps]);
 
-  const [updateCheckDone, setUpdateCheckDone] = useState(false);
-
   useEffect(() => {
     if (!ready) return;
     const unsubscribe = subscribeVideoIntent(openVideoIntent);
@@ -250,37 +289,61 @@ function RootShell() {
     notificationService.requestPermission().catch(() => {});
     loadVerificationWindowPolicy().catch(() => {});
 
-    // Vega parity: auto-check for updates on app startup (non-Play Store builds only)
-    // Only run once per app session
-    if (Platform.OS === 'android' && !isPlayStoreBuild() && !updateCheckDone) {
-      scheduleWhenIdle(async () => {
-        try {
-          console.log('[App] Auto update check: starting...');
-          const settings = (await loadAppData()).settings;
-          console.log('[App] Auto update check: settings loaded:', { autoCheckUpdates: settings.autoCheckUpdates, updateChannel: settings.updateChannel, autoDownloadUpdates: settings.autoDownloadUpdates });
-          if (!settings.autoCheckUpdates) {
-            console.log('[App] Auto update check: disabled in settings');
-            return;
-          }
-          
-          const version = Constants.expoConfig?.version ?? '1.0.0';
-          console.log('[App] Auto update check: checking for updates, version:', version);
-          
-          await checkForAppUpdate({
+    // Vega parity: run full update check (APK then OTA) on mount, and on
+    // foreground only re-check OTA (APK dialog would be redundant).
+    const checkAllUpdates = async () => {
+      try {
+        const settings = (await loadAppData()).settings;
+        if (!settings.autoCheckUpdates) return;
+
+        const version = Constants.expoConfig?.version ?? '1.0.0';
+
+        // Check APK update (Vega: checkForUpdate on Android non-PlayStore)
+        if (Platform.OS === 'android' && !isPlayStoreBuild()) {
+          const apkUpdateShown = await checkForAppUpdate({
             version,
             settings: {
               updateChannel: settings.updateChannel,
               autoDownloadUpdates: settings.autoDownloadUpdates,
             },
+            showToast: false,
           });
-          console.log('[App] Auto update check: completed');
-          setUpdateCheckDone(true);
-        } catch (e) {
-          console.warn('[App] Auto update check failed:', e);
+
+          // If no APK update was shown, check OTA bundle update (Vega parity)
+          if (!apkUpdateShown && settings.otaUpdates) {
+            await runOtaCheck(settings);
+          }
         }
-      }, 1500);
-    }
-  }, [ready, updateCheckDone]);
+      } catch (e) {
+        console.warn('[App] Auto update check failed:', e);
+      }
+    };
+
+    // Run on mount (Vega: useEffect with empty deps runs every app launch)
+    scheduleWhenIdle(checkAllUpdates, 1500);
+
+    // Re-check OTA updates when app comes to foreground (Vega: AppState listener)
+    // Vega only re-checks mandatory updates on foreground; for Veda we re-check OTA
+    // since it's lightweight and respects dismissed IDs
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void (async () => {
+          try {
+            const data = await loadAppData();
+            if (data.settings.otaUpdates) {
+              await runOtaCheck(data.settings);
+            }
+          } catch (e) {
+            console.warn('[App] Foreground OTA check failed:', e);
+          }
+        })();
+      }
+    });
+
+    return () => {
+      appStateSub.remove();
+    };
+  }, [ready]);
 
   if (!fontsLoaded || !ready) {
     return <View style={[styles.loading, { backgroundColor: colors.background }]} />;

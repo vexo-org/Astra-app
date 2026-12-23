@@ -11,18 +11,10 @@ import { ProgressBar } from '../../components/common/ProgressBar';
 import { DownloadSheet } from '../../components/DownloadSheet';
 import { TVFocusable } from '../../components/tv';
 import { M3_TYPE, radii, spacing } from '../../theme';
-import type { DownloadRecord, DownloadStatus } from '../../types';
-import { formatBytes } from '../../utils';
+import type { DownloadRecord } from '../../types';
+import { formatBytes, formatSpeed } from '../../utils';
+import { formatDownloadEta } from '../../lib/downloadLocation';
 import { groupCompletedDownloads, groupSubtitle, type DownloadedMediaGroup } from '../../lib/downloadLibrary';
-
-const statusLabels: Record<DownloadStatus, string> = {
-  queued: 'Queued',
-  active: 'Downloading',
-  paused: 'Paused',
-  completed: 'Completed',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-};
 
 export default function DownloadsScreen() {
   const { colors, accent } = useTheme();
@@ -91,12 +83,6 @@ export default function DownloadsScreen() {
     const failed = record.status === 'failed';
     const tint = failed ? colors.danger : accent.color;
     const poster = posterFor(record);
-    const subtitle =
-      record.status === 'queued'
-        ? 'Queued'
-        : record.bytesWritten
-          ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
-          : record.url;
     return (
       <View
         key={record.id}
@@ -110,27 +96,38 @@ export default function DownloadsScreen() {
             )}
           </View>
           <View style={styles.currentText}>
-            <View style={styles.currentTitleRow}>
-              <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={2}>
-                {record.title}
-              </Text>
-              <Text style={[M3_TYPE.labelMedium, { color: failed ? colors.error : accent.color }]}>
-                {statusLabels[record.status]}
-              </Text>
+            <View style={styles.currentHeaderRow}>
+              <View style={styles.currentTitleContainer}>
+                <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={2}>
+                  {record.title}
+                </Text>
+              </View>
+              <View style={styles.currentStatusRight}>
+                <Text style={[styles.currentStatusText, { color: colors.textMuted }]}>
+                  {record.status === 'queued' ? 'Queued' : record.status === 'active' ? 'Downloading' : record.status === 'paused' ? 'Paused' : record.status === 'completed' ? 'Completed' : record.status === 'failed' ? 'Failed' : record.status === 'cancelled' ? 'Cancelled' : ''}
+                </Text>
+              </View>
             </View>
             <View style={styles.currentProgress}>
               <ProgressBar progress={record.status === 'queued' ? 0 : record.progress} height={4} />
               <View style={styles.bytesRow}>
-                <Text style={[M3_TYPE.bodySmall, { color: colors.textMuted }]} numberOfLines={1}>
-                  {subtitle}
+                <Text style={[styles.bytesTextLeft, { color: colors.textMuted }]} numberOfLines={1}>
+                  {(record.bytesWritten || 0) > 0
+                    ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
+                    : record.url}
                 </Text>
+                {record.speed && record.speed > 0 && record.totalBytes && record.totalBytes > 0 ? (
+                  <Text style={[styles.speedTextRight, { color: colors.textMuted }]} numberOfLines={1}>
+                    {formatSpeed(record.speed)} · {formatDownloadEta(record.totalBytes - (record.bytesWritten || 0), record.speed)}
+                  </Text>
+                ) : null}
               </View>
             </View>
           </View>
         </View>
 
         {record.error ? (
-          <Text style={[M3_TYPE.bodySmall, { color: colors.danger, marginTop: 8 }]}>{record.error}</Text>
+          <Text style={[styles.errorText, { color: colors.danger, marginTop: 8 }]}>{record.error}</Text>
         ) : null}
 
         <View style={styles.currentActions}>
@@ -394,10 +391,16 @@ const styles = StyleSheet.create({
   currentTop: { flexDirection: 'row' },
   thumb: { width: 60, height: 88, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   currentText: { marginLeft: 10, flex: 1 },
-  currentTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  currentHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  currentTitleContainer: { flex: 1 },
+  currentStatusRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   currentTitle: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  currentSubtitle: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  currentStatusText: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
   currentProgress: { marginTop: 8 },
-  bytesRow: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
+  bytesRow: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  bytesTextLeft: { fontSize: 12, lineHeight: 16 },
+  speedTextRight: { fontSize: 12, lineHeight: 16 },
   currentActions: { marginTop: 8, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' },
   actionBtn: {
     flexDirection: 'row',
@@ -407,6 +410,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  errorText: { fontSize: 12, lineHeight: 16 },
   downloadedTitle: { paddingHorizontal: 18, marginBottom: 8, marginTop: 4 },
   poster: {
     aspectRatio: 2 / 3,
