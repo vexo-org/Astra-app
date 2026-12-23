@@ -223,6 +223,8 @@ type NativeHttpModule = {
   pause(downloadId: string): Promise<void>;
   resume(downloadId: string): Promise<void>;
   cancel(downloadId: string, deleteDestination: boolean): Promise<void>;
+  uriExists(uriString: string): Promise<boolean>;
+  getDownloadDestination(downloadId: string): Promise<{ uri: string; total: number } | null>;
   addListener(eventName: string): void;
   removeListeners(count: number): void;
 };
@@ -264,6 +266,7 @@ export type NativeDownloadController = {
   resume: () => Promise<void>;
   cancel: () => Promise<void>;
   startPromise: Promise<{ downloadedBytes: number; totalBytes: number; destinationUri: string }>;
+  fileUri: string;
 };
 
 export const downloadFileToSafNative = async ({
@@ -274,6 +277,7 @@ export const downloadFileToSafNative = async ({
   fileName,
   fileType,
   connections,
+  existingDestinationUri,
   onProgress,
 }: {
   recordId: string;
@@ -283,6 +287,7 @@ export const downloadFileToSafNative = async ({
   fileName: string;
   fileType: string;
   connections?: number;
+  existingDestinationUri?: string;
   onProgress: (sample: { bytesWritten: number; totalBytes: number; speed: number }) => void;
 }): Promise<NativeDownloadController> => {
   if (!hasNativeHttpDownloader || !nativeHttpModule) {
@@ -290,11 +295,25 @@ export const downloadFileToSafNative = async ({
   }
 
   const targetFileName = getDownloadFileName(fileName, fileType);
-  const fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
-    directoryUri,
-    targetFileName,
-    getDownloadMimeType(fileType),
-  );
+  // Reuse the existing SAF document when resuming so the native module opens the
+  // partial file (and its persisted metadata) instead of createFileAsync returning
+  // a new/truncated document that would restart the download from byte 0.
+  let fileUri = existingDestinationUri;
+  if (fileUri) {
+    try {
+      const exists = await nativeHttpModule.uriExists(fileUri);
+      if (!exists) fileUri = undefined;
+    } catch {
+      fileUri = undefined;
+    }
+  }
+  if (!fileUri) {
+    fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      directoryUri,
+      targetFileName,
+      getDownloadMimeType(fileType),
+    );
+  }
 
   const emitter = new NativeEventEmitter(nativeHttpModule);
   const reportProgress = createDownloadProgressReporter(
@@ -337,6 +356,7 @@ export const downloadFileToSafNative = async ({
     resume: () => nativeHttpModule!.resume(recordId),
     cancel: () => nativeHttpModule!.cancel(recordId, true),
     startPromise,
+    fileUri,
   };
 };
 
@@ -355,6 +375,21 @@ export const resumeNativeDownload = async (recordId: string): Promise<void> => {
 export const cancelNativeDownload = async (recordId: string, deleteDestination: boolean = true): Promise<void> => {
   if (nativeHttpModule) {
     await nativeHttpModule.cancel(recordId, deleteDestination).catch(() => undefined);
+  }
+};
+
+/**
+ * Recover the persisted destination URI of a partial native download (e.g. after the
+ * app was killed) so the next start reuses the existing SAF document and resumes from
+ * its current byte offset instead of creating a fresh truncated file.
+ */
+export const getNativeDownloadDestination = async (recordId: string): Promise<string | undefined> => {
+  if (!nativeHttpModule) return undefined;
+  try {
+    const info = await nativeHttpModule.getDownloadDestination(recordId);
+    return info?.uri ?? undefined;
+  } catch {
+    return undefined;
   }
 };
 

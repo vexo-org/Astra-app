@@ -264,10 +264,10 @@ export async function checkForAppUpdate(params: {
   };
   const inApp = isInAppUpdateSupported() && params.settings.autoDownloadUpdates && !!apkAsset;
   showAppDialog({
-    title: `Update ${withV(params.version)} -> ${withV(found.tag_name)}`,
-    message: found.body ?? found.name ?? 'No release notes.',
+    title: `Update v${params.version} -> ${withV(found.tag_name)}`,
+    message: found.body ?? '',
     messageFormat: 'markdown',
-    primary: '#FFB4A8', // primary color for AppDialog
+    primary: '#FFB4A8',
     actions: inApp
       ? [
         githubAction,

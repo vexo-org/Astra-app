@@ -36,6 +36,7 @@ import {
 import {
   downloadFileToSaf,
   downloadFileToSafNative,
+  getNativeDownloadDestination,
   hasNativeHttpDownloader,
   pauseNativeDownload,
   resumeNativeDownload,
@@ -477,6 +478,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Prefer native HttpDownloadModule (direct SAF write, native pause/resume).
           if (hasNativeHttpDownloader) {
             try {
+              // Resume into the existing partial SAF document (persisted at start or
+              // recovered from native metadata) so a paused download continues from its
+              // byte offset instead of restarting from 0 after an app restart.
+              const resumeDestination =
+                record.destinationUri ??
+                ((record.bytesWritten ?? 0) > 0 ? await getNativeDownloadDestination(record.id) : undefined);
               const controller = await downloadFileToSafNative({
                 recordId: record.id,
                 url: record.url,
@@ -485,6 +492,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 fileName,
                 fileType: record.fileType || 'mp4',
                 connections: dataRef.current.settings.downloadConcurrency ?? 4,
+                existingDestinationUri: resumeDestination,
                 onProgress: ({ bytesWritten, totalBytes, speed }) => {
                   const active = dataRef.current.downloads.find((entry) => entry.id === record.id);
                   if (!active || active.status === 'paused' || active.status === 'cancelled') return;
@@ -533,6 +541,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 },
               });
               tasksRef.current.set(record.id, controller as never);
+              if (controller.fileUri) {
+                patchDownload(record.id, { destinationUri: controller.fileUri });
+              }
 
                 controller.startPromise.then((result) => {
                   const latest = dataRef.current.downloads.find((entry) => entry.id === record.id);
@@ -877,7 +888,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             await (task as unknown as NativeDownloadController).pause();
             const latest = dataRef.current.downloads.find((entry) => entry.id === id);
             if (!latest || latest.status !== 'active') return;
-            patchDownload(id, { status: 'paused' });
+            patchDownload(id, { status: 'paused', speed: 0 });
           } catch (error) {
             const latest = dataRef.current.downloads.find((entry) => entry.id === id);
             if (!latest || latest.status !== 'active') return;
@@ -890,7 +901,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           try {
             await task.pauseAsync();
             const resumeState = task.savable();
-            patchDownload(id, { status: 'paused', resumeState });
+            patchDownload(id, { status: 'paused', resumeState, speed: 0 });
           } catch (error) {
             const latest = dataRef.current.downloads.find((entry) => entry.id === id);
             if (!latest || latest.status !== 'active') return;
@@ -901,7 +912,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         }
       } else {
-        patchDownload(id, { status: 'paused' });
+        patchDownload(id, { status: 'paused', speed: 0 });
       }
       setTimeout(() => void pumpRef.current(), 0);
     },

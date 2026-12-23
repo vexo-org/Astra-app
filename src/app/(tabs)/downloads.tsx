@@ -116,7 +116,7 @@ export default function DownloadsScreen() {
                     ? `${formatBytes(record.bytesWritten)}${record.totalBytes ? ` / ${formatBytes(record.totalBytes)}` : ''}`
                     : record.url}
                 </Text>
-                {record.speed && record.speed > 0 && record.totalBytes && record.totalBytes > 0 ? (
+                {record.status === 'active' && record.speed && record.speed > 0 && record.totalBytes && record.totalBytes > 0 ? (
                   <Text style={[styles.speedTextRight, { color: colors.textMuted }]} numberOfLines={1}>
                     {formatSpeed(record.speed)} · {formatDownloadEta(record.totalBytes - (record.bytesWritten || 0), record.speed)}
                   </Text>
