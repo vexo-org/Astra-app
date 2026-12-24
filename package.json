@@ -1,6 +1,6 @@
 {
   "name": "veda",
-  "version": "1.0.0",
+  "version": "6.0.1",
   "main": "index.js",
   "dependencies": {
     "@akashsharma91050/react-native-apk-installer": "github:akashsharma91050/react-native-apk-installer",

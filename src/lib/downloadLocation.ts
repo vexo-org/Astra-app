@@ -346,10 +346,16 @@ export const downloadFileToSafNative = async ({
     throw error;
   });
 
-  startPromise.finally(() => {
-    progressSubscription.remove();
-    stateSubscription.remove();
-  });
+  // Cleanup the event listeners once the transfer settles. The `.catch` keeps this
+  // cleanup chain from surfacing a second unhandled rejection when the native
+  // start promise rejects (e.g. the download was cancelled) — the caller still
+  // observes the original rejection on `startPromise`.
+  startPromise
+    .finally(() => {
+      progressSubscription.remove();
+      stateSubscription.remove();
+    })
+    .catch(() => undefined);
 
   return {
     pause: () => nativeHttpModule!.pause(recordId),

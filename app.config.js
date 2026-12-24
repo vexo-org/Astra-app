@@ -65,7 +65,7 @@ module.exports = () => {
     expo: {
       name: 'VEDA',
       slug: 'veda',
-      version: '5.6.0',
+      version: '6.0.1',
       orientation: 'default',
       scheme: 'veda',
       icon: './assets/icon.png',
@@ -76,7 +76,7 @@ module.exports = () => {
       },
       android: {
         package: 'app.veda.mobile',
-        versionCode: 56600,
+        versionCode: 60100,
         adaptiveIcon: {
           foregroundImage: './assets/android-icon-foreground.png',
           backgroundColor: '#0B0B12',
