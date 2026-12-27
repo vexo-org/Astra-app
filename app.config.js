@@ -68,7 +68,7 @@ module.exports = () => {
       version: '6.0.1',
       orientation: 'default',
       scheme: 'veda',
-      icon: './assets/icon.png',
+      icon: './assets/icon_white.png',
       userInterfaceStyle: 'dark',
       ios: {
         supportsTablet: true,
@@ -79,7 +79,7 @@ module.exports = () => {
         versionCode: 60100,
         adaptiveIcon: {
           foregroundImage: './assets/android-icon-foreground.png',
-          backgroundColor: '#0B0B12',
+          backgroundColor: '#000000',
         },
         predictiveBackGestureEnabled: false,
       },

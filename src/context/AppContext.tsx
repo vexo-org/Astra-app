@@ -367,6 +367,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...previous,
         settings: { ...previous.settings, ...patch },
       }));
+      if ('launcherIcon' in patch) {
+        void saveAppData(dataRef.current);
+        (async () => {
+          await notificationService.refreshNotificationColors();
+          for (const download of dataRef.current.downloads) {
+            const sourceType = download.sourceType ?? 'file';
+            const totalBytes = download.totalBytes ?? 0;
+            const bytesWritten = download.bytesWritten ?? 0;
+            const progress = download.progress / 100;
+            const label =
+              totalBytes > 0
+                ? `${Math.round(bytesWritten / 1048576)} / ${Math.round(totalBytes / 1048576)} MB`
+                : 'Downloading';
+            switch (download.status) {
+              case 'active':
+                await notificationService.showDownloadProgress(
+                  download.title,
+                  download.id,
+                  progress,
+                  label,
+                  sourceType,
+                  'pause',
+                  undefined,
+                  !totalBytes,
+                );
+                break;
+              case 'paused':
+                await notificationService.showDownloadPaused(
+                  download.title,
+                  download.id,
+                  progress,
+                  label,
+                  sourceType,
+                  undefined,
+                );
+                break;
+              case 'completed':
+                await notificationService.showDownloadComplete(
+                  download.title,
+                  download.id,
+                  sourceType,
+                  undefined,
+                );
+                break;
+              case 'failed':
+                await notificationService.showDownloadFailed(
+                  download.title,
+                  download.id,
+                  sourceType,
+                  undefined,
+                );
+                break;
+              case 'queued':
+                await notificationService.showDownloadQueued(
+                  download.title,
+                  download.id,
+                  sourceType,
+                  undefined,
+                );
+                break;
+            }
+          }
+        })().catch(() => undefined);
+      }
     },
     [commit],
   );

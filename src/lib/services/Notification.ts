@@ -10,6 +10,7 @@ import notifee, {
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { mainStorage } from '../storage/storageService';
 
 export interface NotificationAction {
   title: string;
@@ -54,6 +55,21 @@ class NotificationService {
   private permissionRequest?: Promise<boolean>;
   private readonly notificationOperations = new Map<string, Promise<void>>();
   private readonly _activeForegroundTasks = new Set<string>();
+
+  private getLauncherIconSetting(): string {
+    try {
+      const raw = mainStorage.getString('veda.app-data.v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return parsed?.settings?.launcherIcon || 'white';
+      }
+    } catch {}
+    return 'white';
+  }
+
+  private getColoredIcon(baseName: string, launcherIcon: string): string {
+    return launcherIcon === 'white' ? baseName : `${baseName}_${launcherIcon}`;
+  }
 
   constructor() {
     this.initialize();
@@ -122,15 +138,19 @@ class NotificationService {
     await this.ensureInitialized();
     const asForegroundService = options.asForegroundService || false;
     try {
+      const launcherIconSetting = this.getLauncherIconSetting();
+      const effectiveSmallIcon = options.smallIcon || 'ic_notification';
+      const resolvedSmallIcon = this.getColoredIcon(effectiveSmallIcon, launcherIconSetting);
+      console.log('[Notification] displayNotification id:', options.id, 'smallIcon:', resolvedSmallIcon, 'color:', options.color);
       await notifee.displayNotification({
         id: options.id,
         title: options.title,
         body: options.body,
         data: options.data,
         android: {
-          smallIcon: options.smallIcon || 'ic_notification',
+          smallIcon: resolvedSmallIcon,
           channelId: channelId || this._defaultChannelId,
-          color: options.color || '#FFFFFF',
+          color: options.color,
           pressAction: {
             id: 'default',
             launchActivity: 'app.veda.mobile.MainActivity',
@@ -173,9 +193,9 @@ class NotificationService {
           body: options.body,
           data: options.data,
           android: {
-            smallIcon: options.smallIcon || 'ic_notification',
+            smallIcon: this.getColoredIcon(options.smallIcon || 'ic_notification', this.getLauncherIconSetting()),
             channelId: channelId || this._defaultChannelId,
-            color: options.color || '#FFFFFF',
+            color: options.color,
             pressAction: {
               id: 'default',
               launchActivity: 'app.veda.mobile.MainActivity',
@@ -490,6 +510,11 @@ class NotificationService {
   }
 
   async cancelAllNotifications(): Promise<void> {
+    await this.ensureInitialized();
+    await notifee.cancelAllNotifications();
+  }
+
+  async refreshNotificationColors(): Promise<void> {
     await this.ensureInitialized();
     await notifee.cancelAllNotifications();
   }
