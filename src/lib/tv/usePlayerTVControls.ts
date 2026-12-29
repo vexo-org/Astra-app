@@ -241,6 +241,12 @@ export const usePlayerTVControls = ({
             }
             break;
           case 'back':
+            if (seekDebounceTimerRef.current) {
+              clearTimeout(seekDebounceTimerRef.current);
+              seekDebounceTimerRef.current = null;
+            }
+            pendingSeekPositionRef.current = null;
+            seekDeltaAccumulatorRef.current = 0;
             if (scrubPosition !== null) {
               cancelScrub();
             } else if (showSettings) {
@@ -275,6 +281,7 @@ export const usePlayerTVControls = ({
       ],
     ),
     isTV,
+    { ignoreKeyUp: true },
   );
 
   useEffect(() => {

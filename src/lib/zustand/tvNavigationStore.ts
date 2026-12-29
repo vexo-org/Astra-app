@@ -30,12 +30,20 @@ export const tvNavigationStore = {
     return () => listeners.delete(listener);
   },
   setActiveTabKey: (key: string | null) => {
+    if (state.activeTabKey === key) return;
     state.activeTabKey = key;
     emit();
   },
   setActiveScreenFocusHandle: (handle: number | null) => {
+    const nextTabKey = handle == null ? null : state.activeTabKey;
+    if (
+      state.activeScreenFocusHandle === handle &&
+      state.focusHandleTabKey === nextTabKey
+    ) {
+      return;
+    }
     state.activeScreenFocusHandle = handle;
-    state.focusHandleTabKey = handle == null ? null : state.activeTabKey;
+    state.focusHandleTabKey = nextTabKey;
     emit();
   },
 };

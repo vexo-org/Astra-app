@@ -11,8 +11,31 @@ module.exports = () => {
     'expo-router',
     'expo-sharing',
     'expo-image',
-    'react-native-google-cast',
+    [
+      'react-native-google-cast',
+      {
+        androidPlayServicesCastFrameworkVersion: '22.3.1',
+        expandedController: true,
+      },
+    ],
     'react-native-edge-to-edge',
+    './plugins/with-dynamic-launcher.js',
+    [
+      'react-native-video',
+      {
+        enableNotificationControls: true,
+        enableBackgroundAudio: true,
+        enableAndroidPictureInPicture: true,
+        androidExtensions: {
+          useExoplayerRtsp: false,
+          useExoplayerSmoothStreaming: true,
+          useExoplayerHls: true,
+          backgroundColor: '#000000',
+        },
+        launchMode: 'singleTask',
+        supportsPictureInPicture: true,
+      },
+    ],
     [
       'expo-build-properties',
       {
@@ -78,7 +101,7 @@ module.exports = () => {
         package: 'app.veda.mobile',
         versionCode: 60100,
         adaptiveIcon: {
-          foregroundImage: './assets/android-icon-foreground.png',
+          foregroundImage: './assets/icon_white.png',
           backgroundColor: '#000000',
         },
         predictiveBackGestureEnabled: false,

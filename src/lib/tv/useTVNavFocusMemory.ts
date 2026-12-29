@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { findNodeHandle, UIManager } from 'react-native';
+import { AppState, findNodeHandle, UIManager } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { isTV } from './constants';
 import tvNavigationStore from '../zustand/tvNavigationStore';
@@ -20,24 +20,51 @@ interface FocusEntry {
 let currentFocusedHandle: number | null = null;
 /** Recently focused, still mounted elements, newest last. */
 const recentFocus: FocusEntry[] = [];
+/** Pending focus-rescue timer, cancelled when another element gains focus. */
+let rescueTimer: ReturnType<typeof setTimeout> | null = null;
+
+const cancelPendingRescue = () => {
+  if (rescueTimer !== null) {
+    clearTimeout(rescueTimer);
+    rescueTimer = null;
+  }
+};
 
 const dropRecent = (handle: number) => {
   const index = recentFocus.findIndex(entry => entry.handle === handle);
   if (index >= 0) recentFocus.splice(index, 1);
 };
 
+const safeFindNodeHandle = (node: any): number | null => {
+  if (!node) return null;
+  try {
+    return (findNodeHandle(node) as number | null) ?? null;
+  } catch {
+    return null;
+  }
+};
+
 const requestFocus = (handle: any) => {
-  (UIManager.dispatchViewManagerCommand as any)(handle, 'requestTVFocus', []);
+  if (!handle) return;
+  try {
+    (UIManager.dispatchViewManagerCommand as any)(handle, 'requestTVFocus', []);
+  } catch {
+    // View may have unmounted before the command dispatched.
+  }
 };
 
 /**
  * The focused element unmounted (list item removed, button swapped out).
  * Android leaves nothing focused, so move focus to the newest mounted element
- * on a visible screen, unless something else took focus first.
+ * on a visible screen, unless something else took focus first or the app is
+ * backgrounded/unfocused (Amazon Foreground_unfocused guard).
  */
 const rescueLostFocus = () => {
-  setTimeout(() => {
+  cancelPendingRescue();
+  rescueTimer = setTimeout(() => {
+    rescueTimer = null;
     if (currentFocusedHandle != null) return;
+    if (AppState.currentState !== 'active') return;
     for (let i = recentFocus.length - 1; i >= 0; i--) {
       const entry = recentFocus[i];
       if (entry.isNavFocused()) {
@@ -50,6 +77,7 @@ const rescueLostFocus = () => {
 
 /** Test helper. */
 export const __resetTVFocusTracking = () => {
+  cancelPendingRescue();
   currentFocusedHandle = null;
   recentFocus.length = 0;
 };
@@ -111,15 +139,19 @@ const useTVFocusMemory = ({
       return;
     }
     if (!restoreRef.current) return;
-    const timers = RESTORE_DELAYS_MS.map(delay =>
+    const timers = RESTORE_DELAYS_MS.map((delay, idx) =>
       setTimeout(() => {
         if (focusedRef.current) {
           restoreRef.current = false;
           return;
         }
-        const handle = findNodeHandle(ref.current) as any;
+        if (AppState.currentState !== 'active') return;
+        const handle = safeFindNodeHandle(ref.current);
         if (handle) {
-          (UIManager.dispatchViewManagerCommand as any)(handle, 'requestTVFocus', []);
+          requestFocus(handle);
+        }
+        if (idx === RESTORE_DELAYS_MS.length - 1) {
+          restoreRef.current = false;
         }
       }, delay),
     );
@@ -128,7 +160,7 @@ const useTVFocusMemory = ({
 
   useEffect(() => {
     if (!isTV) return;
-    handleRef.current = (findNodeHandle(ref.current) as number | null) ?? null;
+    handleRef.current = safeFindNodeHandle(ref.current);
     return () => {
       const handle = handleRef.current;
       if (handle == null) return;
@@ -152,9 +184,10 @@ const useTVFocusMemory = ({
   }, [ref]);
 
   const onFocus = useCallback(() => {
+    cancelPendingRescue();
     focusedRef.current = true;
     restoreRef.current = false;
-    const ownHandle = findNodeHandle(ref.current);
+    const ownHandle = safeFindNodeHandle(ref.current);
     if (ownHandle) {
       handleRef.current = ownHandle;
       currentFocusedHandle = ownHandle;
@@ -164,11 +197,8 @@ const useTVFocusMemory = ({
         isNavFocused: () => isNavFocusedRef.current,
       });
       if (recentFocus.length > RECENT_LIMIT) recentFocus.shift();
-    }
-    if (registerScreenFocus && isNavFocused) {
-      const handle = findNodeHandle(ref.current);
-      if (handle) {
-        tvNavigationStore.setActiveScreenFocusHandle(handle);
+      if (registerScreenFocus && isNavFocused) {
+        tvNavigationStore.setActiveScreenFocusHandle(ownHandle);
       }
     }
   }, [isNavFocused, ref, registerScreenFocus]);

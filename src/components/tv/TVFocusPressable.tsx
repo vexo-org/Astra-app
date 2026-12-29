@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTVFocusBorderColor } from '../../lib/tv/useTVFocusBorderColor';
 import { isTV } from '../../lib/tv/constants';
 
@@ -22,21 +22,29 @@ const TVFocusPressable = forwardRef<View, Props>(function TVFocusPressableView(
           {typeof children === 'function' ? children(state) : children}
           <View
             pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: 0,
-              borderRadius: focusRadius,
-              borderWidth: focusWidth,
-              borderColor: isTV && state.focused ? color : 'transparent',
-            }}
+            style={[
+              styles.focusRing,
+              {
+                borderRadius: focusRadius,
+                borderWidth: focusWidth,
+                borderColor: isTV && state.focused ? color : 'transparent',
+              },
+            ]}
           />
         </>
       )}
     </Pressable>
   );
+});
+
+const styles = StyleSheet.create({
+  focusRing: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
 });
 
 export default TVFocusPressable;

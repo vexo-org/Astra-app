@@ -119,22 +119,24 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     const nativeFocusable =
       isCurrentlyFocusable || (isTV && isNavFocused && disabled && isFocused);
     const lastPressTime = useRef<number>(0);
-    const scale = useSharedValue(1);
     const borderOpacity = useSharedValue(0);
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
         setIsFocused(false);
-        scale.set(withTiming(1, { duration: 150 }));
-        borderOpacity.set(withTiming(0, { duration: 150 }));
+        borderOpacity.set(0);
       }
-    }, [isNavFocused, isFocused, scale, borderOpacity]);
+    }, [isNavFocused, isFocused, borderOpacity]);
 
     const handlePress = useCallback(() => {
       if (!isCurrentlyFocusable) return;
       if (isTV) {
-        const now = Date.now();
-        if (now - lastPressTime.current < 400) return;
+        const now =
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now();
+        // Amazon-style discrete press guard: crisp response without double-launch on remote bounce.
+        if (now - lastPressTime.current < 280) return;
         lastPressTime.current = now;
       }
       onPress?.();
@@ -144,40 +146,24 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
       if (!isCurrentlyFocusable) return;
       setIsFocused(true);
       rememberFocus();
-      // Keep the TV focus ring within the control's layout bounds.
-      scale.set(
-        withTiming(1, {
-          duration: TV_FOCUS_ANIMATION_DURATION,
-          easing: Easing.out(Easing.ease),
-        }),
-      );
       borderOpacity.set(
         withTiming(1, {
           duration: TV_FOCUS_ANIMATION_DURATION,
+          easing: Easing.out(Easing.cubic),
         }),
       );
       onFocus?.();
-    }, [onFocus, scale, borderOpacity, isCurrentlyFocusable, rememberFocus]);
+    }, [onFocus, borderOpacity, isCurrentlyFocusable, rememberFocus]);
 
     const handleBlur = useCallback(() => {
       setIsFocused(false);
       forgetFocus();
-      scale.set(
-        withTiming(1, {
-          duration: TV_FOCUS_ANIMATION_DURATION,
-          easing: Easing.out(Easing.ease),
-        }),
-      );
       borderOpacity.set(0);
       onBlur?.();
-    }, [onBlur, scale, borderOpacity, forgetFocus]);
-
-    const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: scale.get() }],
-    }));
+    }, [onBlur, borderOpacity, forgetFocus]);
 
     const borderAnimatedStyle = useAnimatedStyle(() => ({
-      opacity: showFocusBorder && isFocused ? borderOpacity.get() : 0,
+      opacity: borderOpacity.get(),
     }));
 
     const renderedChildren =
@@ -209,9 +195,8 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
         accessibilityState={accessibilityState}
         style={[
           style,
-          animatedStyle as any,
           isFocused && focusedStyle,
-          isFocused ? { zIndex: 999 } : undefined,
+          isFocused ? styles.focusedZIndex : undefined,
         ]}>
         {renderedChildren}
         {showFocusBorder && isFocused && (
@@ -303,7 +288,7 @@ const TVFocusGuideImpl: React.FC<TVFocusGuideProps> = ({
         ? previous
         : next,
     );
-  });
+  }, [destinations]);
 
   return (
     <TVFocusGuideView
@@ -326,6 +311,9 @@ export const TVFocusGuide =
   isTV && TVFocusGuideView ? TVFocusGuideImpl : MobileFocusGuide;
 
 const styles = StyleSheet.create({
+  focusedZIndex: {
+    zIndex: 999,
+  },
   focusBorder: {
     position: 'absolute',
     top: 0,

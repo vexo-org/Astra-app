@@ -1,0 +1,78 @@
+﻿const fs = require('fs');
+const path = require('path');
+const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+
+const variants = [
+  {id: 'White', color: '#FFFFFFFF', enabled: true},
+  {id: 'Tomato', color: '#FFFF6347', enabled: false},
+  {id: 'Gray', color: '#FF9E9E9E', enabled: false},
+  {id: 'Blue', color: '#FF2196F3', enabled: false},
+  {id: 'Lavender', color: '#FFB2A4D4', enabled: false},
+];
+
+const createAlias = (variant) => ({
+  $: {
+    'android:name': `.Launcher${variant.id}`,
+    'android:enabled': String(variant.enabled),
+    'android:exported': 'true',
+    'android:icon': `@drawable/ic_launcher_${variant.id.toLowerCase()}`,
+    'android:roundIcon': `@drawable/ic_launcher_${variant.id.toLowerCase()}`,
+    'android:targetActivity': '.MainActivity',
+  },
+  'intent-filter': [
+    {
+      action: [{$: {'android:name': 'android.intent.action.MAIN'}}],
+      category: [
+        {$: {'android:name': 'android.intent.category.LAUNCHER'}},
+        {$: {'android:name': 'android.intent.category.LEANBACK_LAUNCHER'}},
+      ],
+    },
+  ],
+});
+
+const withLauncherManifest = (config) => withAndroidManifest(config, (manifestConfig) => {
+  const application = manifestConfig.modResults.manifest.application?.[0];
+  if (!application) return manifestConfig;
+  const mainActivity = application.activity?.find(
+    (a) => a?.$?.['android:name'] === '.MainActivity',
+  );
+  if (mainActivity) {
+    mainActivity['intent-filter'] = (mainActivity['intent-filter'] || []).filter(
+      (f) => !f.action?.some((a) => a?.$?.['android:name'] === 'android.intent.action.MAIN'),
+    );
+  }
+  application['activity-alias'] = [
+    createAlias(variants[0]),
+    ...variants.slice(1).map(createAlias),
+  ];
+  return manifestConfig;
+});
+
+const writeLauncherResources = (resRoot) => {
+  const drawable = path.join(resRoot, 'drawable');
+  const drawableV26 = path.join(resRoot, 'drawable-v26');
+  fs.mkdirSync(drawable, {recursive: true});
+  fs.mkdirSync(drawableV26, {recursive: true});
+
+  for (const variant of variants) {
+    const id = variant.id.toLowerCase();
+    fs.writeFileSync(
+      path.join(drawable, `ic_launcher_foreground_${id}.xml`),
+      `<inset xmlns:android="http://schemas.android.com/apk/res/android"\nandroid:inset="3%">\n<bitmap\nandroid:gravity="fill"\nandroid:src="@mipmap/ic_launcher_foreground"\nandroid:tint="${variant.color}"\nandroid:tintMode="src_in" />\n</inset>\n`,
+    );
+    fs.writeFileSync(
+      path.join(drawableV26, `ic_launcher_${id}.xml`),
+      `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n<background android:drawable="@color/iconBackground" />\n<foreground android:drawable="@drawable/ic_launcher_foreground_${id}" />\n</adaptive-icon>\n`,
+    );
+  }
+};
+
+module.exports = (config) => {
+  config = withLauncherManifest(config);
+  config = withDangerousMod(config, ['android', async (modConfig) => {
+    const resRoot = path.join(modConfig.modRequest.projectRoot, 'android', 'app', 'src', 'main', 'res');
+    writeLauncherResources(resRoot);
+    return modConfig;
+  }]);
+  return config;
+};
