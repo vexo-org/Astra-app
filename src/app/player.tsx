@@ -31,7 +31,7 @@ import {
   StyleSheet,
   Text,
   View,
-  findNodeHandle,
+  DeviceEventEmitter,
   StatusBar,
   AppState,
   AppStateStatus,
@@ -95,7 +95,7 @@ import {
 } from '../lib/player/upNext';
 import type { EpisodeLink, SkipInterval, Stream } from '../lib/providers/types';
 import { providerManager } from '../lib/services/ProviderManager';
-import { setVideoDecoderMode, useRNVPlayer, type RNVPlayerTextTrack, type RNVPlayerVideoTrack } from '../lib/player/useRNVPlayer';
+import { setVideoDecoderMode, resolveVideoTag, useRNVPlayer, type RNVPlayerTextTrack, type RNVPlayerVideoTrack } from '../lib/player/useRNVPlayer';
 import { throwIfProviderAborted } from '../lib/sandbox/abort';
 import { radii, spacing } from '../theme';
 
@@ -249,8 +249,31 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   // single player toast for lock/unlock (reuses toastPill/toastText).
   const [lockToast, setLockToast] = useState<string | null>(null);
   const decoderModeRef = useRef<'hardware' | 'software'>('hardware');
+  const decoderSwitchBusyRef = useRef(false);
+  const decoderRestartRef = useRef(false);
+  const manualDecoderModeRef = useRef<'hardware' | 'software' | null>(null);
 
   useEffect(() => { decoderModeRef.current = decoderMode; }, [decoderMode]);
+
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'VegaVideoDecoderFallback',
+      (event: {mode?: string; details?: string}) => {
+        if (event.details) console.warn('[VedaDecoder]', event.details);
+        decoderRestartRef.current = true;
+        if (event.mode === 'software' || event.mode === 'hardware') {
+          setDecoderMode(event.mode);
+          decoderModeRef.current = event.mode;
+        }
+        if (event.mode === 'software') {
+          setDecoderToast('Using software decoding (SW) for this video.');
+        }
+        setTimeout(() => setDecoderToast(null), 2500);
+        manualDecoderModeRef.current = null;
+      },
+    );
+    return () => listener.remove();
+  }, []);
 
   const [subtitleDelayMs, setSubtitleDelayMs] = useState(data.settings.subtitleDelayMs ?? 0);
   const [audioDelayMs, setAudioDelayMs] = useState(data.settings.audioDelayMs ?? 0);
@@ -1455,39 +1478,57 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   );
 
   const changeVideoDecoder = useCallback(() => {
+    if (decoderSwitchBusyRef.current) return;
+    if (!NativeModules.VideoDecoder) {
+      setDecoderToast('Decoder module unavailable. Rebuild the app.');
+      setTimeout(() => setDecoderToast(null), 2500);
+      return;
+    }
+    const tag = videoRef.current ? resolveVideoTag(videoRef.current) : null;
+    if (!tag) {
+      setDecoderToast('Video is not ready yet.');
+      setTimeout(() => setDecoderToast(null), 2500);
+      return;
+    }
     void Haptics.selectionAsync().catch(() => { });
+    decoderSwitchBusyRef.current = true;
+    decoderRestartRef.current = true;
     const current = decoderModeRef.current;
     const next = current === 'hardware' ? 'software' : 'hardware';
-    decoderModeRef.current = next;
+    manualDecoderModeRef.current = next;
     setDecoderMode(next);
     setDecoderToast(`Switching to ${next === 'software' ? 'SW' : 'HW'} decoder`);
     setTimeout(() => setDecoderToast(null), 1500);
-    // Real HW/SW switch via the native VideoDecoder module (patched into
-    // react-native-video). setVideoDecoderMode restarts the ExoPlayer pipeline
-    // internally: it releases the old player (saving the current position) and
-    // builds a new one whose playWhenReady follows the existing isPaused flag
-    // (setPlayWhenReady(!isPaused)). The player therefore resumes on its own at
-    // the same position once the new decoder is ready — exactly like Vega.
-    // We must NOT call play()/pause()/seek here: those fire before the async
-    // native restart finishes and race it, which left the video paused after a
-    // switch. If the user was paused, native keeps it paused; if playing, it
-    // auto-resumes.
     void (async () => {
-      const actual = await setVideoDecoderMode(videoRef.current, next);
-      if (!actual) {
-        // Native switch unavailable (e.g. no video loaded) — revert.
-        decoderModeRef.current = current;
-        setDecoderMode(current);
-        setDecoderToast('Could not change the video decoder');
+      try {
+        const actual = await setVideoDecoderMode(videoRef.current, next);
+        if (!actual) {
+          decoderModeRef.current = current;
+          setDecoderMode(current);
+          setDecoderToast('Could not change the video decoder');
+          setTimeout(() => setDecoderToast(null), 2500);
+          return;
+        }
+        if (actual.restarting) {
+          // Player restarted with the new decoder
+        } else {
+          decoderRestartRef.current = false;
+          if (actual.mode !== next) {
+            setDecoderToast('Selected decoder unavailable. Keeping the current decoder.');
+            setTimeout(() => setDecoderToast(null), 2500);
+            manualDecoderModeRef.current = null;
+          }
+        }
+        setDecoderMode(actual.mode);
+        decoderModeRef.current = actual.mode;
+      } catch (error) {
+        manualDecoderModeRef.current = null;
+        decoderRestartRef.current = false;
+        setDecoderToast(error instanceof Error ? error.message : 'Could not change the video decoder');
         setTimeout(() => setDecoderToast(null), 2500);
-        return;
+      } finally {
+        decoderSwitchBusyRef.current = false;
       }
-      if (actual.mode !== next) {
-        // Vega parity: requested decoder unavailable, native kept a different one.
-        setDecoderToast('Selected decoder unavailable. Keeping the current decoder.');
-        setTimeout(() => setDecoderToast(null), 2500);
-      }
-      setDecoderMode(actual.mode);
     })();
   }, []);
 

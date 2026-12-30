@@ -1,6 +1,6 @@
 ﻿const fs = require('fs');
 const path = require('path');
-const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withProjectBuildGradle } = require('expo/config-plugins');
 
 const variants = [
   {id: 'White', color: '#FFFFFFFF', enabled: true},
@@ -67,8 +67,94 @@ const writeLauncherResources = (resRoot) => {
   }
 };
 
+const withLauncherPackage = (config) => withDangerousMod(config, ['android', async (modConfig) => {
+  const projectRoot = modConfig.modRequest.projectRoot;
+  const javaDir = path.join(projectRoot, 'android', 'app', 'src', 'main', 'java', 'app', 'veda', 'mobile');
+  const resRoot = path.join(projectRoot, 'android', 'app', 'src', 'main', 'res');
+  const pluginDir = path.join(projectRoot, 'plugins');
+
+  // Copy custom Kotlin files (prebuild wipes them)
+  fs.copyFileSync(
+    path.join(pluginDir, 'LauncherIconModule.kt'),
+    path.join(javaDir, 'LauncherIconModule.kt'),
+  );
+  fs.copyFileSync(
+    path.join(pluginDir, 'LauncherIconPackage.kt'),
+    path.join(javaDir, 'LauncherIconPackage.kt'),
+  );
+  fs.copyFileSync(
+    path.join(pluginDir, 'VideoDecoderModule.kt'),
+    path.join(javaDir, 'VideoDecoderModule.kt'),
+  );
+  fs.copyFileSync(
+    path.join(pluginDir, 'VideoDecoderPackage.kt'),
+    path.join(javaDir, 'VideoDecoderPackage.kt'),
+  );
+
+  // Copy colored launcher icons to all mipmap density folders
+  const mipmapFolders = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+  const iconColors = ['white', 'tomato', 'gray', 'blue', 'lavender'];
+  for (const folder of mipmapFolders) {
+    const folderPath = path.join(resRoot, folder);
+    fs.mkdirSync(folderPath, {recursive: true});
+    for (const color of iconColors) {
+      fs.copyFileSync(
+        path.join(projectRoot, 'assets', `icon_${color}.png`),
+        path.join(folderPath, `ic_launcher_${color}.png`),
+      );
+    }
+  }
+
+  // Inject packages into MainApplication.kt
+  const mainApplicationPath = path.join(javaDir, 'MainApplication.kt');
+  let contents = fs.readFileSync(mainApplicationPath, 'utf8');
+  for (const pkgName of ['LauncherIconPackage', 'VideoDecoderPackage']) {
+    const importStmt = `import app.veda.mobile.${pkgName}`;
+    if (!contents.includes(importStmt)) {
+      contents = contents.replace(
+        /import expo.modules.ExpoReactHostFactory/,
+        `${importStmt}\nimport expo.modules.ExpoReactHostFactory`
+      );
+    }
+    const addStmt = `add(${pkgName}())`;
+    if (!contents.includes(addStmt)) {
+      contents = contents.replace(
+        '// add(MyReactNativePackage())',
+        `${addStmt}\n          // add(MyReactNativePackage())`
+      );
+    }
+  }
+  fs.writeFileSync(mainApplicationPath, contents, 'utf8');
+
+  return modConfig;
+}]);
+
+const withMedia3Alignment = (config) => withProjectBuildGradle(config, cfg => {
+  let contents = cfg.modResults.contents;
+  const marker = '// Vega: align Media3 with react-native-video decoder.';
+  if (!contents.includes(marker)) {
+    contents += `
+${marker}
+allprojects {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'androidx.media3') {
+                details.useVersion '1.8.0'
+                details.because 'react-native-video decoder requires Media3 1.8 API'
+            }
+        }
+    }
+}
+`;
+  }
+  cfg.modResults.contents = contents;
+  return cfg;
+});
+
 module.exports = (config) => {
   config = withLauncherManifest(config);
+  config = withMedia3Alignment(config);
+  config = withLauncherPackage(config);
   config = withDangerousMod(config, ['android', async (modConfig) => {
     const resRoot = path.join(modConfig.modRequest.projectRoot, 'android', 'app', 'src', 'main', 'res');
     writeLauncherResources(resRoot);

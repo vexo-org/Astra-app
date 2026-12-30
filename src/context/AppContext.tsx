@@ -52,6 +52,8 @@ import {
   providerCookieStorage,
 } from '../lib/storage/storageService';
 import { extensionStorage } from '../lib/storage/extensionStorage';
+
+import { setLauncherIcon } from '../lib/launcherIcon';
 import { providersStorage } from '../lib/storage/ProvidersStorage';
 import type {
   AppSettings,
@@ -367,9 +369,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...previous,
         settings: { ...previous.settings, ...patch },
       }));
-      if ('launcherIcon' in patch) {
+      if ('launcherIcon' in patch && patch.launcherIcon) {
         void saveAppData(dataRef.current);
         (async () => {
+          try { await setLauncherIcon(patch.launcherIcon!); } catch {}
           await notificationService.refreshNotificationColors();
           for (const download of dataRef.current.downloads) {
             const sourceType = download.sourceType ?? 'file';
