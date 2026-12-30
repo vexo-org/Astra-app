@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { SettingsStackParamList } from '../../lib/navigation/navigationRef';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../context/AppContext';
 import { AppScreen } from '../../components/common/AppScreen';
@@ -13,6 +13,7 @@ import ProviderIcon from '../../components/ProviderIcon';
 import { NetworkPreference } from '../../components/NetworkPreference';
 import { useProviderLibrary } from '../../context/ProviderLibraryContext';
 import { M3_TYPE, radii, spacing } from '../../theme';
+import {getWatchHistory, isNsfwWatchHistoryEnabled, isWatchHistoryEnabled} from '../../lib/player/watchHistory';
 
 interface MenuItem {
   title: string;
@@ -26,17 +27,31 @@ export default function SettingsScreen() {
   const { installedProviders, activeProvider, setActiveProvider } = useProviderLibrary();
   const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>();
   const [query, setQuery] = useState('');
+  const [historySummary, setHistorySummary] = useState('');
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isWatchHistoryEnabled()) {
+        setHistorySummary('Off');
+        return;
+      }
+      const nsfw = isNsfwWatchHistoryEnabled();
+      const count = getWatchHistory().filter(entry => !entry.adult || nsfw).length;
+      setHistorySummary(count > 0 ? `On • ${count} ${count === 1 ? 'title' : 'titles'}` : 'On');
+    }, []),
+  );
 
   const items = useMemo<MenuItem[]>(
     () => [
       { title: 'Provider Manager', description: 'Install, update, and test provider extensions', icon: 'cube-outline', onPress: () => navigation.navigate('Extensions') },
+      { title: 'Watch history', description: historySummary || 'Off', icon: 'time-outline', onPress: () => navigation.navigate('WatchHistory') },
       { title: 'Appearance', icon: 'color-palette-outline', onPress: () => navigation.navigate('Appearance') },
       { title: 'Player settings', icon: 'play-circle-outline', onPress: () => navigation.navigate('PlayerSettings') },
       { title: 'Preferences', icon: 'options-outline', onPress: () => navigation.navigate('Preferences') },
       { title: 'Data management', description: 'Backups, custom sources, and sync', icon: 'server-outline', onPress: () => navigation.navigate('DataManagement') },
       { title: 'About & Updates', icon: 'information-circle-outline', onPress: () => navigation.navigate('About') },
     ],
-    [navigation],
+    [navigation, historySummary],
   );
 
   const trimmed = query.trim().toLowerCase();
@@ -138,6 +153,16 @@ export default function SettingsScreen() {
               description="Install, update, and test provider extensions"
               icon="cube-outline"
               onPress={() => navigation.navigate('Extensions')}
+              divider={false}
+            />
+          </SettingsGroup>
+
+          <SettingsGroup title="Accounts">
+            <SettingRow
+              title="Watch history"
+              description={historySummary || 'Off'}
+              icon="time-outline"
+              onPress={() => navigation.navigate('WatchHistory')}
               divider={false}
             />
           </SettingsGroup>

@@ -54,6 +54,7 @@ export type SettingsStackParamList = {
   DataManagement: undefined;
   Extensions: { addSource?: string; requestId?: number } | undefined;
   SubTitlesPreferences: undefined;
+  WatchHistory: undefined;
 };
 
 export type AppScreenProps<T extends keyof RootStackParamList> =

@@ -97,6 +97,7 @@ import type { EpisodeLink, SkipInterval, Stream } from '../lib/providers/types';
 import { providerManager } from '../lib/services/ProviderManager';
 import { setVideoDecoderMode, resolveVideoTag, useRNVPlayer, type RNVPlayerTextTrack, type RNVPlayerVideoTrack } from '../lib/player/useRNVPlayer';
 import { throwIfProviderAborted } from '../lib/sandbox/abort';
+import { recordVisit } from '../lib/player/watchHistory';
 import { radii, spacing } from '../theme';
 
 const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.94)';
@@ -252,6 +253,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   const decoderSwitchBusyRef = useRef(false);
   const decoderRestartRef = useRef(false);
   const manualDecoderModeRef = useRef<'hardware' | 'software' | null>(null);
+  const watchHistoryVisitedRef = useRef<string>(null);
 
   useEffect(() => { decoderModeRef.current = decoderMode; }, [decoderMode]);
 
@@ -402,6 +404,28 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
   // updateProgress keyed by media id.
   const saveProgress = useCallback(
     (position: number, duration: number) => {
+      // Vega parity: record watch history once per episode/title when playback progresses.
+      if (position > 0) {
+        const visitLink = isProviderMode
+          ? params.sourceLink?.trim() || providerLink
+          : episode?.source.uri || media?.source.uri || '';
+        const visitKey = `${isProviderMode ? providerValue || 'local' : 'local'}::${visitLink || params.title || ''}`;
+        if (visitKey && watchHistoryVisitedRef.current !== visitKey) {
+          watchHistoryVisitedRef.current = visitKey;
+          recordVisit({
+            title: media?.title || params.title || 'Video',
+            episode:
+              !isProviderMode && episode?.title && episode.title !== (media?.title || params.title)
+                ? episode.title
+                : params.episodeTitle,
+            poster: media?.posterUri || params.image,
+            provider: isProviderMode ? providerValue || 'local' : 'local',
+            link: visitLink,
+            at: Date.now(),
+            adult: false,
+          });
+        }
+      }
       if (isProviderMode) {
         if (continueWatchingId) {
           updateContinueWatchingProgress(continueWatchingId, position, duration);
@@ -412,7 +436,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
         updateProgress(params.id, position, duration);
       }
     },
-    [isProviderMode, continueWatchingId, params.id, updateContinueWatchingProgress, updateProgress],
+    [isProviderMode, continueWatchingId, params.id, params.sourceLink, providerLink, providerValue, episode, media, params.title, params.episodeTitle, params.image, updateContinueWatchingProgress, updateProgress],
   );
 
   // Seed the Continue Watching entry for provider playback so it shows up even

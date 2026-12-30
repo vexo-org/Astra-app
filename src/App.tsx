@@ -69,6 +69,7 @@ import SettingsPlayer from './app/settings/player';
 import SettingsSubtitles from './app/settings/subtitles';
 import SettingsControl from './app/settings/control';
 import SettingsPreferences from './app/settings/preferences';
+import SettingsWatchHistory from './app/settings/watchhistory';
 
 // (JS paused) instead of running in the background. Without this, freezeOnBlur
 // is a no-op and background tabs keep re-rendering/timers → tab-switch jank.
@@ -162,6 +163,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen name="PlayerControlSettings" component={SettingsControl} />
       <SettingsStack.Screen name="Preferences" component={SettingsPreferences} />
       <SettingsStack.Screen name="DataManagement" component={SettingsData} />
+      <SettingsStack.Screen name="WatchHistory" component={SettingsWatchHistory} />
       <SettingsStack.Screen name="About" component={SettingsAbout} options={{ headerShown: false }} />
     </SettingsStack.Navigator>
   );
