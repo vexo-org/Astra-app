@@ -22,6 +22,16 @@ module.exports = () => {
     './plugins/with-dynamic-launcher.js',
     './plugins/with-notifee-service.js',
     './plugins/with-android-notification-icons.js',
+    './plugins/with-bootsplash.js',
+    [
+      'react-native-bootsplash',
+      {
+        assetsDir: 'assets/bootsplash',
+        android: {
+          parentTheme: 'EdgeToEdge',
+        },
+      },
+    ],
     [
       'react-native-video',
       {
