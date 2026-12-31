@@ -46,14 +46,6 @@ function downloadSortKey(downloadId: string): string {
   return downloadId.replace(/_E(\d+)$/, (_, num) => `_E${num.padStart(5, '0')}`);
 }
 
-const LAUNCHER_ICON_COLORS: Record<string, string> = {
-  white: '#FFFFFF',
-  tomato: '#FF6347',
-  gray: '#9E9E9E',
-  blue: '#2196F3',
-  lavender: '#B2A4D4',
-};
-
 class NotificationService {
   private _defaultChannelId = 'default';
   private _updateChannelId = 'update';
@@ -63,18 +55,6 @@ class NotificationService {
   private permissionRequest?: Promise<boolean>;
   private readonly notificationOperations = new Map<string, Promise<void>>();
   private readonly _activeForegroundTasks = new Set<string>();
-
-  private getLauncherIconColor(): string {
-    try {
-      const raw = mainStorage.getString('veda.app-data.v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const icon = parsed?.settings?.launcherIcon || 'white';
-        return LAUNCHER_ICON_COLORS[icon] || '#FFFFFF';
-      }
-    } catch {}
-    return '#FFFFFF';
-  }
 
   constructor() {
     this.initialize();
@@ -141,11 +121,9 @@ class NotificationService {
     channelId?: string,
   ): Promise<void> {
     await this.ensureInitialized();
-    const asForegroundService = options.asForegroundService || false;
+const asForegroundService = options.asForegroundService || false;
     const effectiveSmallIcon = options.smallIcon || 'ic_notification';
-    const isDownloadNotification = channelId === this._downloadChannelId;
-    const notificationColor =
-      options.color || (isDownloadNotification ? this.getLauncherIconColor() : '#FFFFFF');
+    const notificationColor = options.color || '#FFFFFF';
     try {
       console.log('[Notification] displayNotification id:', options.id, 'smallIcon:', effectiveSmallIcon, 'color:', notificationColor);
       await notifee.displayNotification({
@@ -251,7 +229,7 @@ smallIcon: effectiveSmallIcon,
         id: downloadId,
         title,
         body: 'Starting download',
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_notification_system',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
         groupId: DOWNLOAD_GROUP,
@@ -275,7 +253,7 @@ smallIcon: effectiveSmallIcon,
         id: downloadId,
         title,
         body: 'Queued',
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_queued',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
         groupId: DOWNLOAD_QUEUED_GROUP,
@@ -317,7 +295,7 @@ smallIcon: effectiveSmallIcon,
         body: progressText,
         smallIcon:
           action === 'pause'
-            ? 'ic_download_notification'
+            ? 'ic_download_notification_system'
             : 'ic_download_notification',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
@@ -359,7 +337,7 @@ smallIcon: effectiveSmallIcon,
         id: downloadId,
         title,
         body: progressText ? `Paused - ${progressText}` : 'Paused',
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_notification_system',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
         groupId: DOWNLOAD_GROUP,
@@ -386,9 +364,9 @@ smallIcon: effectiveSmallIcon,
       await this.cancelNotification(downloadId);
       await this.displayDownloadNotification({
         id: `downloadComplete${downloadId}`,
-        title: 'Download complete',
+title: 'Download complete',
         body: title,
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_complete',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
         groupId: DOWNLOAD_COMPLETE_GROUP,
@@ -411,7 +389,6 @@ smallIcon: effectiveSmallIcon,
         id: `downloadFailed${downloadId}`,
         title: 'Download failed',
         body: title,
-        smallIcon: 'ic_download_notification',
         color,
         data: { downloadId, sourceType, navigationTarget: 'downloads' },
       });
@@ -430,7 +407,7 @@ smallIcon: effectiveSmallIcon,
         id: 'download-summary',
         title: count === 1 ? 'Download in progress' : 'Downloads in progress',
         body: count === 1 ? '1 active download' : `${count} active downloads`,
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_notification_system',
         data: { navigationTarget: 'downloads' },
         groupId: DOWNLOAD_GROUP,
         sortKey: '0000-summary',
@@ -482,7 +459,7 @@ smallIcon: effectiveSmallIcon,
         id: this._downloadForegroundId,
         title: count === 1 ? 'Download in progress' : 'Downloads in progress',
         body: count === 1 ? '1 active download' : `${count} active downloads`,
-        smallIcon: 'ic_download_notification',
+        smallIcon: 'ic_download_notification_system',
         data: { navigationTarget: 'downloads' },
         onlyAlertOnce: true,
         asForegroundService: true,

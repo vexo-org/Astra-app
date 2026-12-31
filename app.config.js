@@ -20,6 +20,8 @@ module.exports = () => {
     ],
     'react-native-edge-to-edge',
     './plugins/with-dynamic-launcher.js',
+    './plugins/with-notifee-service.js',
+    './plugins/with-android-notification-icons.js',
     [
       'react-native-video',
       {
