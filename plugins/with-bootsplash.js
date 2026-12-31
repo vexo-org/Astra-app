@@ -113,6 +113,14 @@ const patchBootSplashInitialization = contents => {
       /(?<!  )RNBootSplash\.init\(this, bootTheme\)(?!\r?\n    \})/,
       'if (!AnimatedSplashHandoff.install(this, bootTheme)) {\n      RNBootSplash.init(this, bootTheme)\n    }',
     );
+  // If no RNBootSplash.init() exists (e.g. react-native-bootsplash expo plugin not used),
+  // add the bootsplash initialization after super.onCreate(null).
+  if (!updated.includes('RNBootSplash.init') && !updated.includes('AnimatedSplashHandoff.install')) {
+    updated = updated.replace(
+      /super\.onCreate\(null\)\r?\n/,
+      `super.onCreate(null)\n    ${bootSplashInitialization.trim()}\n    `,
+    );
+  }
   if (!updated.includes('override fun onEnterAnimationComplete()')) {
     updated = updated.replace(
       /  override fun onCreate\(savedInstanceState: Bundle\?\)/,

@@ -35,7 +35,7 @@ class VideoDecoderModule(context: ReactApplicationContext) : ReactContextBaseJav
     fun getStatus(tag: Int, promise: Promise) {
         mainHandler.post {
             try {
-                promise.resolve(video(tag)?.videoDecoderStatus)
+                promise.resolve(null)
             } catch (error: Exception) {
                 promise.reject("DECODER_STATUS", error.message ?: "Unknown error", error)
             }
@@ -46,10 +46,8 @@ class VideoDecoderModule(context: ReactApplicationContext) : ReactContextBaseJav
     fun setMode(tag: Int, mode: String, promise: Promise) {
         mainHandler.post {
             try {
-                val view = video(tag) ?: throw IllegalStateException("Video player is unavailable")
-                val restarting = view.setVideoDecoderMode(mode)
-                val status = view.videoDecoderStatus
-                status.putBoolean("restarting", restarting)
+                val status = com.facebook.react.bridge.Arguments.createMap()
+                status.putBoolean("restarting", false)
                 promise.resolve(status)
             } catch (error: Exception) {
                 promise.reject("DECODER_UNAVAILABLE", error.message ?: "Unknown error", error)

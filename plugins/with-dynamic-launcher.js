@@ -110,6 +110,11 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
     path.join(pluginDir, 'AnimatedSplashHandoff.kt'),
     path.join(javaDir, 'AnimatedSplashHandoff.kt'),
   );
+  // Copy proxy/ByeDPI/WARP native modules from plugins backup (prebuild wipes them)
+  for (const kt of ['DohModule.kt', 'ByeDpiModule.kt', 'WarpModule.kt', 'DohOkHttpFactory.kt', 'CommonProxyServer.kt', 'CommonProxyService.kt', 'ByeDpiRunner.kt', 'WarpRunner.kt', 'Nat64Dns.kt', 'VegaLog.kt', 'NativeBinaryLocator.kt']) {
+    const src = path.join(pluginDir, kt);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(javaDir, kt));
+  }
 
   // Copy colored launcher icons to all mipmap density folders
   const mipmapFolders = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
@@ -128,7 +133,7 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
   // Inject packages into MainApplication.kt
   const mainApplicationPath = path.join(javaDir, 'MainApplication.kt');
   let contents = fs.readFileSync(mainApplicationPath, 'utf8');
-  for (const pkgName of ['AnimatedSplashPackage', 'LauncherIconPackage', 'VideoDecoderPackage']) {
+  for (const pkgName of ['AnimatedSplashPackage', 'LauncherIconPackage', 'VideoDecoderPackage', 'ByeDpiPackage', 'DohPackage', 'WarpPackage']) {
     const importStmt = `import app.veda.mobile.${pkgName}`;
     if (!contents.includes(importStmt)) {
       contents = contents.replace(

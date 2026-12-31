@@ -24,15 +24,6 @@ module.exports = () => {
     './plugins/with-android-notification-icons.js',
     './plugins/with-bootsplash.js',
     [
-      'react-native-bootsplash',
-      {
-        assetsDir: 'assets/bootsplash',
-        android: {
-          parentTheme: 'EdgeToEdge',
-        },
-      },
-    ],
-    [
       'react-native-video',
       {
         enableNotificationControls: true,
