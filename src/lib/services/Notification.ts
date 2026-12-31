@@ -46,6 +46,14 @@ function downloadSortKey(downloadId: string): string {
   return downloadId.replace(/_E(\d+)$/, (_, num) => `_E${num.padStart(5, '0')}`);
 }
 
+const LAUNCHER_ICON_COLORS: Record<string, string> = {
+  white: '#FFFFFF',
+  tomato: '#FF6347',
+  gray: '#9E9E9E',
+  blue: '#2196F3',
+  lavender: '#B2A4D4',
+};
+
 class NotificationService {
   private _defaultChannelId = 'default';
   private _updateChannelId = 'update';
@@ -56,19 +64,16 @@ class NotificationService {
   private readonly notificationOperations = new Map<string, Promise<void>>();
   private readonly _activeForegroundTasks = new Set<string>();
 
-  private getLauncherIconSetting(): string {
+  private getLauncherIconColor(): string {
     try {
       const raw = mainStorage.getString('veda.app-data.v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        return parsed?.settings?.launcherIcon || 'white';
+        const icon = parsed?.settings?.launcherIcon || 'white';
+        return LAUNCHER_ICON_COLORS[icon] || '#FFFFFF';
       }
     } catch {}
-    return 'white';
-  }
-
-  private getColoredIcon(baseName: string, launcherIcon: string): string {
-    return launcherIcon === 'white' ? baseName : `${baseName}_${launcherIcon}`;
+    return '#FFFFFF';
   }
 
   constructor() {
@@ -137,21 +142,22 @@ class NotificationService {
   ): Promise<void> {
     await this.ensureInitialized();
     const asForegroundService = options.asForegroundService || false;
+    const effectiveSmallIcon = options.smallIcon || 'ic_notification';
+    const isDownloadNotification = channelId === this._downloadChannelId;
+    const notificationColor =
+      options.color || (isDownloadNotification ? this.getLauncherIconColor() : '#FFFFFF');
     try {
-      const launcherIconSetting = this.getLauncherIconSetting();
-      const effectiveSmallIcon = options.smallIcon || 'ic_notification';
-      const resolvedSmallIcon = this.getColoredIcon(effectiveSmallIcon, launcherIconSetting);
-      console.log('[Notification] displayNotification id:', options.id, 'smallIcon:', resolvedSmallIcon, 'color:', options.color);
+      console.log('[Notification] displayNotification id:', options.id, 'smallIcon:', effectiveSmallIcon, 'color:', notificationColor);
       await notifee.displayNotification({
         id: options.id,
         title: options.title,
         body: options.body,
         data: options.data,
-        android: {
-          smallIcon: resolvedSmallIcon,
-          channelId: channelId || this._defaultChannelId,
-          color: options.color,
-          pressAction: {
+android: {
+            smallIcon: effectiveSmallIcon,
+            channelId: channelId || this._defaultChannelId,
+            color: notificationColor,
+            pressAction: {
             id: 'default',
             launchActivity: 'app.veda.mobile.MainActivity',
             launchActivityFlags: [
@@ -193,9 +199,9 @@ class NotificationService {
           body: options.body,
           data: options.data,
           android: {
-            smallIcon: this.getColoredIcon(options.smallIcon || 'ic_notification', this.getLauncherIconSetting()),
-            channelId: channelId || this._defaultChannelId,
-            color: options.color,
+smallIcon: effectiveSmallIcon,
+          channelId: channelId || this._defaultChannelId,
+          color: notificationColor,
             pressAction: {
               id: 'default',
               launchActivity: 'app.veda.mobile.MainActivity',

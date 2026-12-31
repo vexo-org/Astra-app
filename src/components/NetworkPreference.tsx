@@ -6,6 +6,7 @@ import { DropdownField } from './DropdownField';
 import { M3_TYPE, radii, spacing } from '../theme';
 import { toggleWarp, getWarpStatus } from '../lib/services/warpService';
 import { toggleByeDpi, getByeDpiStatus, DEFAULT_BYEDPI_ARGS, BYEDPI_PRESETS } from '../lib/services/byeDpiService';
+import { setWebViewProxyEnabled, setExternalPlayerProxyEnabled } from '../lib/services/dohService';
 
 const DOH_PROVIDERS = [
   { label: 'Cloudflare (1.1.1.1)', value: 'cloudflare' },
@@ -247,6 +248,29 @@ export function NetworkPreference() {
           </View>
         ) : null}
       </View>
+
+      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <ConnectionToggleRow
+        title="WebView Proxy"
+        description="Route in-app WebView traffic through DoH, WARP, or ByeDPI"
+        icon="globe-outline"
+        value={settings.webViewProxyEnabled ?? true}
+        onValueChange={async (value) => {
+          updateSettings({ webViewProxyEnabled: value });
+          await setWebViewProxyEnabled(value);
+        }}
+      />
+      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <ConnectionToggleRow
+        title="External Player Proxy"
+        description="Relay external player streams through DoH, WARP, or ByeDPI"
+        icon="play-circle-outline"
+        value={settings.externalPlayerProxyEnabled ?? true}
+        onValueChange={async (value) => {
+          updateSettings({ externalPlayerProxyEnabled: value });
+          await setExternalPlayerProxyEnabled(value);
+        }}
+      />
     </>
   );
 }

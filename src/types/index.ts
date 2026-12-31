@@ -171,6 +171,8 @@ export interface AppSettings {
   warpEnabled: boolean;
   byeDpiEnabled: boolean;
   byeDpiArgs: string;
+  webViewProxyEnabled?: boolean;
+  externalPlayerProxyEnabled?: boolean;
   openVideosFromOtherApps: boolean;
   useExternalPlayer: boolean;
   playerAutoRotate: boolean;

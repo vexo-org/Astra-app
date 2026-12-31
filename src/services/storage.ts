@@ -51,6 +51,8 @@ export const defaultSettings: AppSettings = {
   warpEnabled: false,
   byeDpiEnabled: true,
   byeDpiArgs: '',
+  webViewProxyEnabled: true,
+  externalPlayerProxyEnabled: true,
   openVideosFromOtherApps: true,
   useExternalPlayer: false,
   playerAutoRotate: false,
