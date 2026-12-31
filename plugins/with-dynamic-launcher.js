@@ -65,6 +65,22 @@ const writeLauncherResources = (resRoot) => {
       `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n<background android:drawable="@color/iconBackground" />\n<foreground android:drawable="@drawable/ic_launcher_foreground_${id}" />\n</adaptive-icon>\n`,
     );
   }
+
+  // Ensure bootsplash_background color exists for BootTheme.
+  const valuesDir = path.join(resRoot, 'values');
+  fs.mkdirSync(valuesDir, {recursive: true});
+  const colorsPath = path.join(valuesDir, 'colors.xml');
+  let colorsContent = '';
+  if (fs.existsSync(colorsPath)) {
+    colorsContent = fs.readFileSync(colorsPath, 'utf8');
+  }
+  if (!colorsContent.includes('bootsplash_background')) {
+    colorsContent = colorsContent.replace(
+      '</resources>',
+      '  <color name="bootsplash_background">#000000</color>\n</resources>',
+    );
+    fs.writeFileSync(colorsPath, colorsContent);
+  }
 };
 
 const withLauncherPackage = (config) => withDangerousMod(config, ['android', async (modConfig) => {
@@ -90,6 +106,10 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
     path.join(pluginDir, 'VideoDecoderPackage.kt'),
     path.join(javaDir, 'VideoDecoderPackage.kt'),
   );
+  fs.copyFileSync(
+    path.join(pluginDir, 'AnimatedSplashHandoff.kt'),
+    path.join(javaDir, 'AnimatedSplashHandoff.kt'),
+  );
 
   // Copy colored launcher icons to all mipmap density folders
   const mipmapFolders = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
@@ -108,7 +128,7 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
   // Inject packages into MainApplication.kt
   const mainApplicationPath = path.join(javaDir, 'MainApplication.kt');
   let contents = fs.readFileSync(mainApplicationPath, 'utf8');
-  for (const pkgName of ['LauncherIconPackage', 'VideoDecoderPackage']) {
+  for (const pkgName of ['AnimatedSplashPackage', 'LauncherIconPackage', 'VideoDecoderPackage']) {
     const importStmt = `import app.veda.mobile.${pkgName}`;
     if (!contents.includes(importStmt)) {
       contents = contents.replace(

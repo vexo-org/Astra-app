@@ -31,6 +31,7 @@ import { Platform, AppState } from 'react-native';
 import { isPlayStoreBuild } from './lib/appBuildConfig';
 import { STORAGE_KEY, loadAppData, saveAppData, isOtaUpdatesEnabled, getOtaDismissedId, setOtaDismissedId } from './services/storage';
 import { checkForOtaUpdate, downloadAndApplyOta } from './lib/services/otaUpdateService';
+import { hideBootSplash, SPLASH_FALLBACK_HIDE_MS } from './lib/utils/bootSplash';
 import {
   getInitialVideoIntent,
   subscribeVideoIntent,
@@ -345,6 +346,16 @@ function RootShell() {
     return () => {
       appStateSub.remove();
     };
+  }, [ready]);
+
+  // Hide bootsplash once the app is ready, with a hard safety fallback.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      hideBootSplash({fade: true}).catch(() => {});
+    }, SPLASH_FALLBACK_HIDE_MS);
+    void hideBootSplash({fade: true}).catch(() => {});
+    return () => clearTimeout(timer);
   }, [ready]);
 
   if (!fontsLoaded || !ready) {
