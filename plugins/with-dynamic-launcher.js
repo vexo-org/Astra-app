@@ -111,9 +111,24 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
     path.join(javaDir, 'AnimatedSplashHandoff.kt'),
   );
   // Copy proxy/ByeDPI/WARP native modules from plugins backup (prebuild wipes them)
-  for (const kt of ['DohModule.kt', 'ByeDpiModule.kt', 'WarpModule.kt', 'DohOkHttpFactory.kt', 'CommonProxyServer.kt', 'CommonProxyService.kt', 'ByeDpiRunner.kt', 'WarpRunner.kt', 'Nat64Dns.kt', 'VegaLog.kt', 'NativeBinaryLocator.kt']) {
+  for (const kt of ['DohModule.kt', 'ByeDpiModule.kt', 'WarpModule.kt', 'DohOkHttpFactory.kt', 'CommonProxyServer.kt', 'CommonProxyService.kt', 'ByeDpiRunner.kt', 'WarpRunner.kt', 'Nat64Dns.kt', 'VedaLog.kt', 'NativeBinaryLocator.kt']) {
     const src = path.join(pluginDir, kt);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(javaDir, kt));
+  }
+  // Copy native .so binaries (jniLibs) for ByeDPI/WARP
+  const jniLibsSrc = path.join(pluginDir, 'jniLibs');
+  const jniLibsDst = path.join(projectRoot, 'android', 'app', 'src', 'main', 'jniLibs');
+  if (fs.existsSync(jniLibsSrc)) {
+    const copyDir = (src, dst) => {
+      fs.mkdirSync(dst, { recursive: true });
+      for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, entry.name);
+        const d = path.join(dst, entry.name);
+        if (entry.isDirectory()) copyDir(s, d);
+        else fs.copyFileSync(s, d);
+      }
+    };
+    copyDir(jniLibsSrc, jniLibsDst);
   }
 
   // Copy colored launcher icons to all mipmap density folders
@@ -176,10 +191,33 @@ allprojects {
   return cfg;
 });
 
+const withProxyDependencies = (config) => withDangerousMod(config, ['android', async (modConfig) => {
+  const buildGradlePath = path.join(modConfig.modRequest.projectRoot, 'android', 'app', 'build.gradle');
+  let contents = fs.readFileSync(buildGradlePath, 'utf8');
+  const marker = '// Veda proxy dependencies';
+  if (!contents.includes(marker)) {
+    const deps = `
+// Veda proxy dependencies
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okio:okio:3.9.0'
+    implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0'
+`;
+    contents = contents.replace(
+      '// The version of react-native is set by the React Native Gradle Plugin',
+      `${deps}// The version of react-native is set by the React Native Gradle Plugin`
+    );
+  }
+  fs.writeFileSync(buildGradlePath, contents, 'utf8');
+  return modConfig;
+}]);
+
 module.exports = (config) => {
   config = withLauncherManifest(config);
   config = withMedia3Alignment(config);
   config = withLauncherPackage(config);
+  config = withProxyDependencies(config);
   config = withDangerousMod(config, ['android', async (modConfig) => {
     const resRoot = path.join(modConfig.modRequest.projectRoot, 'android', 'app', 'src', 'main', 'res');
     writeLauncherResources(resRoot);
