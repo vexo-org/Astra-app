@@ -6,7 +6,7 @@ export const FLAGS = {
 };
 
 export const socialLinks = {
-  github: 'https://github.com/vega-org/vega-app',
+  github: 'https://github.com/vexo-org/Astra-app.git',
   discord: 'https://discord.gg/cr42m6maWy',
   sponsor: 'https://github.com/sponsors/Zenda-Cross',
 };

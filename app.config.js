@@ -23,6 +23,7 @@ module.exports = () => {
     './plugins/with-notifee-service.js',
     './plugins/with-android-notification-icons.js',
     './plugins/with-bootsplash.js',
+    './plugins/with-ios-port.js',
     [
       'react-native-video',
       {

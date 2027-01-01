@@ -565,7 +565,7 @@ export default function SeasonList({
                       width: 280,
                     }}
                   >
-                    Choose the folder where Vega should save downloaded movies
+                    Choose the folder where Veda should save downloaded movies
                     and episodes. Android will open its folder picker after you
                     continue.
                   </Text>

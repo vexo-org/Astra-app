@@ -12,8 +12,8 @@ import * as Brightness from 'expo-brightness';
 import { VolumeManager } from 'react-native-volume-manager';
 import { getPlayerVolumeLevels } from '../lib/playerVolume';
 import { openExternalApp } from '../lib/externalApps';
+import NativeVideo from '../components/player/NativeVideo';
 import { SystemBars } from 'react-native-edge-to-edge';
-import Video from 'react-native-video';
 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -44,9 +44,8 @@ import ReanimatedAnimated, {
   useAnimatedProps,
   withTiming,
 } from 'react-native-reanimated';
-// animate the RNV `videoZoom` prop on Android (CSS transform does
-// not zoom the video surface there). On iOS the transform-based scale is used.
-const AnimatedVideo = ReanimatedAnimated.createAnimatedComponent(Video);
+// NativeVideo resolves to react-native-video on Android and the AetherEngine
+// aware iOS surface on iOS.
 import { AutoNextOverlay } from '../components/player/AutoNextOverlay';
 import { PlayerEpisodeSidebar } from '../components/player/PlayerEpisodeSidebar';
 import { PlayerGestures } from '../components/player/PlayerGestures';
@@ -1945,7 +1944,7 @@ export default function PlayerScreen({ route }: AppScreenProps<'Player'>) {
       {directSourceUri ? (
         <ReanimatedAnimated.View
           style={[localStyles.playerVideo, videoZoomAnimatedStyle]}>
-          <AnimatedVideo
+          <NativeVideo
             ref={videoRef}
             {...videoProps}
             {...eventHandlers}

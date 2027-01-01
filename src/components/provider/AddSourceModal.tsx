@@ -219,7 +219,7 @@ const AddSourceModalContent: React.FC<AddSourceModalProps> = ({
             <Text
               accessibilityRole="link"
               style={{ color: '#38BDF8', fontSize: 12, lineHeight: 18 }}
-              onPress={() => Linking.openURL(socialLinks.github + '#vega-app')}>
+              onPress={() => Linking.openURL(socialLinks.github + '#astra-app')}>
               here
             </Text>
           </Text>

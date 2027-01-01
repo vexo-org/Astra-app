@@ -1,0 +1,17 @@
+Veda
+https://github.com/vexo-org/Astra-app.git
+Copyright (c) 2026 Veda contributors
+
+Veda's original code, including the iOS native sources in native-src/ios and
+native-src/playback-ios, is licensed under the Veda Noncommercial 1.0
+(see LICENSE).
+
+Third-party components:
+- AetherEngine (LGPL-3.0 with the App Store/DRM exception), FFmpegBuild,
+  libdovi, Anime4K, and other playback dependencies are listed in
+  licenses/SOURCES.md and have their own license texts in licenses/.
+- Expo, React Native, and other open-source dependencies retain their upstream
+  licenses.
+
+The Veda name and logo are trademarks of their owners. This license grants no
+trademark rights.

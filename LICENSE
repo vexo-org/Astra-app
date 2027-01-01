@@ -1,21 +1,92 @@
-The MIT License (MIT)
+Veda Noncommercial 1.0
+Copyright (c) 2026 Veda contributors
 
-Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)
+1. Scope
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+"Veda" means the Veda application and its original source code, including the
+Android and iOS app code, player logic, provider integration, download logic,
+UI, assets, and accompanying documentation, as published by the Veda project.
+This license excludes third-party components identified in NOTICE and
+licenses/.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+"Modification" means any version of Veda, or any work based on Veda, that
+requires permission under copyright law, including adapted, modified,
+translated, or distributed code.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+"Distribute" means providing a copy of Veda or a Modification to another
+person, whether in source or binary form, including through an app store, a
+hosted service, or physical media.
+
+2. Permission
+
+Each contributor grants everyone a worldwide, royalty-free, non-exclusive
+license to use, copy, study, modify, and distribute Veda and unmodified
+Modifications for noncommercial purposes, subject to this license.
+
+3. Noncommercial restriction
+
+You may not use Veda or any Modification for commercial advantage, business
+operations, or financial gain, directly or indirectly. This includes, without
+limitation:
+
+- selling, renting, leasing, or licensing Veda or a Modification;
+- bundling them with a paid product or service;
+- charging for downloads, subscriptions, upgrades, support, or hosted access;
+- earning advertising, sponsorship, referral, or affiliate revenue;
+- soliciting donations, tips, or other payments; or
+- using them in a commercial product or an internal business operation.
+
+Commercial use requires prior written permission from the relevant rights
+holders. This license grants no such permission.
+
+4. Share-alike
+
+If you Distribute a Modification, you must:
+
+(a) include a copy of this license;
+(b) retain all copyright, patent, trademark, attribution, and notice notices;
+(c) provide the complete corresponding source code of the Modification under
+    this license;
+(d) license the Modification under this same license; and
+(e) clearly state any changes you made.
+
+You may not impose additional terms or legal or technical restrictions on
+recipients that limit their rights under this license.
+
+5. Contributions
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+to Veda is under this license, without additional terms.
+
+6. No trademark or patent license
+
+This license does not grant rights to Veda names, logos, or trademarks, or to
+any patent or licensable rights of contributors, except as needed to use the
+software as permitted.
+
+7. Warranty and liability
+
+Veda is provided "as is", without warranties of any kind, express or implied.
+In no event shall the contributors be liable for any claim, damages, or other
+liability arising from the use or distribution of Veda.
+
+8. Termination
+
+Rights under this license terminate automatically if you violate it. A recipient
+who complies may continue to use the distribution they received.
+
+9. Acceptance
+
+By using, modifying, or distributing Veda, you agree to this license. If you do
+not agree, you may not use, modify, or distribute it.
+
+10. Third-party and ported code
+
+Third-party components remain under their respective licenses, as listed in
+NOTICE and licenses/. This license does not relicense those components.
+
+11. Contact
+
+Licensing inquiries: open an issue at
+https://github.com/vexo-org/Astra-app/issues or contact the Veda project
+maintainers.
