@@ -99,6 +99,7 @@ module.exports = () => {
       ios: {
         supportsTablet: true,
         bundleIdentifier: 'app.veda.mobile',
+        icon: './assets/ios/icon.png',
       },
       android: {
         package: 'app.veda.mobile',
