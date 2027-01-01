@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import android.content.Context
 import okhttp3.MediaType.Companion.toMediaType

@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import android.animation.ValueAnimator
 import android.app.Activity

@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import android.app.ActivityManager
 import android.app.Notification

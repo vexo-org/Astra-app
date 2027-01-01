@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments

@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.NativeModule
@@ -7,10 +7,10 @@ import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import java.util.HashMap
 
-class VideoDecoderPackage : BaseReactPackage() {
+class LauncherIconPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
-    return if (name == "VideoDecoder") {
-      VideoDecoderModule(reactContext)
+    return if (name == "LauncherIconModule") {
+      LauncherIconModule(reactContext)
     } else {
       null
     }
@@ -18,9 +18,9 @@ class VideoDecoderPackage : BaseReactPackage() {
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
-      "VideoDecoder" to ReactModuleInfo(
-        name = "VideoDecoder",
-        className = "VideoDecoder",
+      "LauncherIconModule" to ReactModuleInfo(
+        name = "LauncherIconModule",
+        className = "LauncherIconModule",
         canOverrideExistingModule = false,
         needsEagerInit = false,
         isCxxModule = false,

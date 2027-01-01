@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import android.util.Log
 import com.facebook.react.modules.network.OkHttpClientFactory

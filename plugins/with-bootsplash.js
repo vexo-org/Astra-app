@@ -130,14 +130,25 @@ const patchBootSplashInitialization = contents => {
   return updated;
 };
 
-  const withLauncherMainActivity = config =>
+const withLauncherMainActivity = config =>
   withMainActivity(config, activityConfig => {
     let contents = activityConfig.modResults.contents;
     if (!contents.includes('import com.zoontek.rnbootsplash.RNBootSplash')) {
-      contents = contents.replace(
-        /import com.reactnative.googlecast\.api\.RNGCCastContext/,
-        'import com.reactnative.googlecast.api.RNGCCastContext\nimport com.zoontek.rnbootsplash.RNBootSplash',
-      );
+      const nl = contents.includes('\r\n') ? '\r\n' : '\n';
+      const lines = contents.split(nl);
+      let lastImport = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].startsWith('import ')) lastImport = i;
+      }
+      if (lastImport === -1) {
+        contents = contents.replace(
+          'class MainActivity',
+          `import com.zoontek.rnbootsplash.RNBootSplash${nl}${nl}class MainActivity`
+        );
+      } else {
+        lines.splice(lastImport + 1, 0, 'import com.zoontek.rnbootsplash.RNBootSplash');
+        contents = lines.join(nl);
+      }
     }
     if (!contents.includes('private fun getBootTheme()')) {
       contents = contents.replace(

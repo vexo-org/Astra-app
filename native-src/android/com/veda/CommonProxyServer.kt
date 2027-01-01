@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import okio.buffer
 import okio.sink

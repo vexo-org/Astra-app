@@ -1,4 +1,4 @@
-package app.veda.mobile
+package com.veda
 
 import java.net.Inet4Address
 import java.net.Inet6Address

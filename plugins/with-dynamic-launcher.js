@@ -87,36 +87,25 @@ const withLauncherPackage = (config) => withDangerousMod(config, ['android', asy
   const projectRoot = modConfig.modRequest.projectRoot;
   const javaDir = path.join(projectRoot, 'android', 'app', 'src', 'main', 'java', 'app', 'veda', 'mobile');
   const resRoot = path.join(projectRoot, 'android', 'app', 'src', 'main', 'res');
-  const pluginDir = path.join(projectRoot, 'plugins');
 
-  // Copy custom Kotlin files (prebuild wipes them)
-  fs.copyFileSync(
-    path.join(pluginDir, 'LauncherIconModule.kt'),
-    path.join(javaDir, 'LauncherIconModule.kt'),
-  );
-  fs.copyFileSync(
-    path.join(pluginDir, 'LauncherIconPackage.kt'),
-    path.join(javaDir, 'LauncherIconPackage.kt'),
-  );
-  fs.copyFileSync(
-    path.join(pluginDir, 'VideoDecoderModule.kt'),
-    path.join(javaDir, 'VideoDecoderModule.kt'),
-  );
-  fs.copyFileSync(
-    path.join(pluginDir, 'VideoDecoderPackage.kt'),
-    path.join(javaDir, 'VideoDecoderPackage.kt'),
-  );
-  fs.copyFileSync(
-    path.join(pluginDir, 'AnimatedSplashHandoff.kt'),
-    path.join(javaDir, 'AnimatedSplashHandoff.kt'),
-  );
-  // Copy proxy/ByeDPI/WARP native modules from plugins backup (prebuild wipes them)
-  for (const kt of ['DohModule.kt', 'ByeDpiModule.kt', 'WarpModule.kt', 'DohOkHttpFactory.kt', 'CommonProxyServer.kt', 'CommonProxyService.kt', 'ByeDpiRunner.kt', 'WarpRunner.kt', 'Nat64Dns.kt', 'VedaLog.kt', 'NativeBinaryLocator.kt']) {
-    const src = path.join(pluginDir, kt);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(javaDir, kt));
+  // Copy native modules from native-src (prebuild wipes generated Java sources)
+  const sourceDir = path.join(projectRoot, 'native-src', 'android', 'com', 'veda');
+  fs.mkdirSync(javaDir, { recursive: true });
+  if (fs.existsSync(sourceDir)) {
+    for (const file of fs.readdirSync(sourceDir)) {
+      if (!/\.(kt|java)$/.test(file)) continue;
+      let contents = fs.readFileSync(path.join(sourceDir, file), 'utf8');
+      contents = contents.replace(
+        /^package com\.veda(;?)$/m,
+        (_, terminator) => `package app.veda.mobile${terminator}`
+      );
+      contents = contents.replace(/^import com\.veda\./gm, 'import app.veda.mobile.');
+      fs.writeFileSync(path.join(javaDir, file), contents, 'utf8');
+    }
   }
+
   // Copy native .so binaries (jniLibs) for ByeDPI/WARP
-  const jniLibsSrc = path.join(pluginDir, 'jniLibs');
+  const jniLibsSrc = path.join(projectRoot, 'native-src', 'android', 'jniLibs');
   const jniLibsDst = path.join(projectRoot, 'android', 'app', 'src', 'main', 'jniLibs');
   if (fs.existsSync(jniLibsSrc)) {
     const copyDir = (src, dst) => {
