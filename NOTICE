@@ -1,17 +1,24 @@
 Veda
-https://github.com/vexo-org/Astra-app.git
+https://github.com/vexo-org/Astra-app
 Copyright (c) 2026 Veda contributors
 
-Veda's original code, including the iOS native sources in native-src/ios and
-native-src/playback-ios, is licensed under the Veda Noncommercial 1.0
+Veda's original code, including the Android native sources in
+native-src/android and the iOS native sources in native-src/ios and
+native-src/playback-ios, is licensed under Veda Noncommercial 1.0
 (see LICENSE).
 
 Third-party components:
-- AetherEngine (LGPL-3.0 with the App Store/DRM exception), FFmpegBuild,
-  libdovi, Anime4K, and other playback dependencies are listed in
+- iOS playback: AetherEngine (LGPL-3.0 with the App Store/DRM exception),
+  FFmpegBuild, libdovi, Anime4K, and other playback dependencies are listed in
   licenses/SOURCES.md and have their own license texts in licenses/.
-- Expo, React Native, and other open-source dependencies retain their upstream
-  licenses.
+- Android bundled native binaries: ByeDPI (libciadpi.so, MIT) and usque
+  (libusque.so, MIT) are listed in licenses/SOURCES.md with their license texts
+  in licenses/ByeDPI-MIT.txt and licenses/usque-MIT.txt.
+- Anime episode mappings: AniBridge v3 (MIT) in mappings/, see
+  mappings/LICENSE-AniBridge and mappings/README.md.
+- Expo, React Native, Google Cast, Media3/ExoPlayer, and other open-source
+  dependencies retain their upstream licenses (including Apache-2.0, see
+  licenses/Apache-2.0.txt).
 
 The Veda name and logo are trademarks of their owners. This license grants no
 trademark rights.
